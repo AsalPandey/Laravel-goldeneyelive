@@ -22,6 +22,13 @@ class NoticeFactory extends Factory
             'subtitle' => $this->faker->paragraph(),
             'image' => 'site/img/carousel-1.png',
             'status' => 'active',
+            'display_type' => 'popup',
+            'display_version' => 1,
+            'trigger_mode' => 'delay_or_scroll',
+            'delay_seconds' => 10,
+            'scroll_threshold' => 25,
+            'dismissal_hours' => 12,
+            'excluded_paths' => '/join-now',
         ];
     }
 }

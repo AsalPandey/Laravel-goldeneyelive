@@ -33,6 +33,12 @@ class NoticeRequest extends CMSRequest
             'is_urgent' => ['nullable', 'boolean'],
             'starts_at' => ['nullable', 'date', 'after_or_equal:1970-01-01', 'before_or_equal:2038-01-18 23:59:59'],
             'expires_at' => ['nullable', 'date', 'after_or_equal:starts_at', 'before_or_equal:2038-01-18 23:59:59'],
+            'trigger_mode' => ['nullable', 'string', 'in:immediate,delay,scroll,delay_or_scroll'],
+            'delay_seconds' => ['nullable', 'integer', 'min:0', 'max:60'],
+            'scroll_threshold' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'dismissal_hours' => ['nullable', 'integer', 'min:1', 'max:720'],
+            'excluded_paths' => ['nullable', 'string', 'max:1000'],
+            'reset_dismissal' => ['nullable', 'boolean'],
         ]);
     }
 }

@@ -1,13 +1,18 @@
 <x-layouts::app :title="__('Modify Notice')">
     <div class="flex h-full w-full flex-1 flex-col gap-8 p-8 max-w-4xl mx-auto">
-        <div class="flex items-center gap-4 pb-4 border-b border-neutral-100">
-            <a href="{{ route('admin.notices.index') }}" aria-label="Back to global notices" title="Back to global notices" class="p-3 rounded-xl bg-white border border-neutral-100 text-neutral-400 hover:text-orange-600 transition-all">
-                <i class="fa fa-arrow-left" aria-hidden="true"></i>
-            </a>
-            <div class="space-y-1">
-                <h1 class="text-3xl font-black text-neutral-900 tracking-tight uppercase">Edit <span class="text-orange-600">Notice</span></h1>
-                <p class="text-neutral-500 text-sm">Update or swap the announcement graphic for the homepage.</p>
+        <div class="flex items-center justify-between pb-4 border-b border-neutral-100">
+            <div class="flex items-center gap-4">
+                <a href="{{ route('admin.notices.index') }}" aria-label="Back to global notices" title="Back to global notices" class="p-3 rounded-xl bg-white border border-neutral-100 text-neutral-400 hover:text-orange-600 transition-all">
+                    <i class="fa fa-arrow-left" aria-hidden="true"></i>
+                </a>
+                <div class="space-y-1">
+                    <h1 class="text-3xl font-black text-neutral-900 tracking-tight uppercase">Edit <span class="text-orange-600">Notice</span></h1>
+                    <p class="text-neutral-500 text-sm">Update or swap the announcement graphic for the homepage.</p>
+                </div>
             </div>
+            <a href="{{ route('admin.notices.preview', $notice->id) }}" target="_blank" class="inline-flex items-center gap-2 rounded-xl bg-neutral-900 text-white px-5 py-3 text-xs font-black uppercase tracking-wider hover:bg-orange-600 shadow-md transition-all">
+                <i class="fa fa-eye"></i> Preview Notice
+            </a>
         </div>
 
         <form action="{{ route('admin.notices.update', $notice->id) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
@@ -97,6 +102,71 @@
                         <input type="checkbox" name="is_urgent" value="1" {{ old('is_urgent', $notice->is_urgent) ? 'checked' : '' }} id="urgentCheck"
                                class="w-5 h-5 rounded border-neutral-300 text-orange-600 focus:ring-orange-500">
                         <label for="urgentCheck" class="text-xs font-black uppercase text-neutral-600 cursor-pointer">Mark as High-Urgency</label>
+                    </div>
+                </div>
+
+                <div class="p-6 bg-neutral-50 rounded-3xl border border-neutral-100 space-y-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-neutral-200/60 pb-3 gap-2">
+                        <h4 class="text-[11px] font-black uppercase text-neutral-900 tracking-widest flex items-center gap-2">
+                            <i class="fas fa-sliders-h text-orange-600"></i> Popup Trigger & Targeting Controls
+                        </h4>
+                        <span class="text-[9px] font-black uppercase px-2.5 py-1 rounded-full bg-neutral-200 text-neutral-700 w-fit">Display Version: v{{ $notice->display_version ?? 1 }}</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Trigger Mode</label>
+                            <select name="trigger_mode" class="w-full bg-white border-none rounded-xl p-4 text-sm font-bold text-neutral-900 focus:ring-2 focus:ring-orange-500 transition-all">
+                                <option value="delay_or_scroll" {{ old('trigger_mode', $notice->trigger_mode ?? 'delay_or_scroll') === 'delay_or_scroll' ? 'selected' : '' }}>Delay OR Scroll (Whichever is first)</option>
+                                <option value="delay" {{ old('trigger_mode', $notice->trigger_mode) === 'delay' ? 'selected' : '' }}>Time Delay Only</option>
+                                <option value="scroll" {{ old('trigger_mode', $notice->trigger_mode) === 'scroll' ? 'selected' : '' }}>Page Scroll Only</option>
+                                <option value="immediate" {{ old('trigger_mode', $notice->trigger_mode) === 'immediate' ? 'selected' : '' }}>Immediate on Load</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Delay Seconds</label>
+                            <input type="number" name="delay_seconds" min="0" max="60" value="{{ old('delay_seconds', $notice->delay_seconds ?? 10) }}"
+                                   class="w-full bg-white border-none rounded-xl p-4 text-sm font-bold text-neutral-900 focus:ring-2 focus:ring-orange-500 transition-all"
+                                   placeholder="10">
+                            <p class="text-[10px] text-neutral-400 mt-1">Seconds before popup opens (0–60s).</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Scroll Threshold (%)</label>
+                            <input type="number" name="scroll_threshold" min="0" max="100" value="{{ old('scroll_threshold', $notice->scroll_threshold ?? 25) }}"
+                                   class="w-full bg-white border-none rounded-xl p-4 text-sm font-bold text-neutral-900 focus:ring-2 focus:ring-orange-500 transition-all"
+                                   placeholder="25">
+                            <p class="text-[10px] text-neutral-400 mt-1">Percentage of page scrolled (0–100%).</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Dismissal Suppression (Hours)</label>
+                            <input type="number" name="dismissal_hours" min="1" max="720" value="{{ old('dismissal_hours', $notice->dismissal_hours ?? 12) }}"
+                                   class="w-full bg-white border-none rounded-xl p-4 text-sm font-bold text-neutral-900 focus:ring-2 focus:ring-orange-500 transition-all"
+                                   placeholder="12">
+                            <p class="text-[10px] text-neutral-400 mt-1">Hours popup stays hidden after visitor closes it (default 12).</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Excluded Paths</label>
+                            <input type="text" name="excluded_paths" value="{{ old('excluded_paths', $notice->excluded_paths ?? '/join-now') }}"
+                                   class="w-full bg-white border-none rounded-xl p-4 text-sm font-bold text-neutral-900 focus:ring-2 focus:ring-orange-500 transition-all"
+                                   placeholder="/join-now, /checkout">
+                            <p class="text-[10px] text-neutral-400 mt-1">Comma-separated URLs where this popup is suppressed.</p>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 border-t border-neutral-200/60">
+                        <label class="inline-flex items-center gap-3 cursor-pointer">
+                            <input type="checkbox" name="reset_dismissal" value="1" class="w-5 h-5 rounded border-neutral-300 text-orange-600 focus:ring-orange-500">
+                            <div>
+                                <span class="text-xs font-black uppercase text-neutral-800">Reset visitor dismissal for everyone</span>
+                                <p class="text-[10px] text-neutral-500">Check this to force the popup to appear again to returning visitors who previously dismissed it (increments display version to v{{ ($notice->display_version ?? 1) + 1 }}).</p>
+                            </div>
+                        </label>
                     </div>
                 </div>
 

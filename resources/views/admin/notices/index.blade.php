@@ -90,10 +90,22 @@
                             <div class="flex flex-col items-start gap-1.5">
                                 <span class="inline-flex items-center rounded-full border px-3 py-1 text-[9px] font-black uppercase tracking-widest {{ $notice->status === 'active' ? 'border-emerald-100 bg-emerald-50 text-emerald-700' : 'border-rose-100 bg-rose-50 text-rose-700' }}">{{ $notice->status }}</span>
                                 <span class="inline-flex items-center rounded-full border px-3 py-1 text-[9px] font-black uppercase tracking-widest {{ $stateClasses }}">Public: {{ $publicationState === 'inactive' ? 'hidden' : $publicationState }}</span>
+                                @if($notice->display_type !== 'bar')
+                                    <div class="mt-1 space-y-0.5 text-[9px] text-neutral-500">
+                                        <div><strong class="text-neutral-700">Display:</strong> {{ $notice->triggerSummary() }}</div>
+                                        <div><strong class="text-neutral-700">Dismissal:</strong> {{ $notice->dismissalSummary() }}</div>
+                                        @if($notice->excluded_paths)
+                                            <div><strong class="text-neutral-700">Excluded:</strong> <span class="font-mono text-[8px]">{{ implode(', ', $notice->excludedPathsList()) }}</span></div>
+                                        @endif
+                                    </div>
+                                @endif
                             </div>
                         </td>
                         <td class="px-8 py-6">
                             <div class="flex flex-wrap items-center justify-center gap-2">
+                                <a href="{{ route('admin.notices.preview', $notice->id) }}" target="_blank" aria-label="Preview {{ $notice->title }}" title="Preview notice" class="w-10 h-10 flex items-center justify-center rounded-2xl bg-zinc-100 text-neutral-600 hover:bg-brand-gold hover:text-brand-dark hover:shadow-lg transition-all border border-zinc-200 hover:border-brand-gold">
+                                    <i class="fa fa-eye text-xs" aria-hidden="true"></i>
+                                </a>
                                 @role('Admin')
                                 <form action="{{ route('admin.notices.toggle', $notice->id) }}" method="POST">
                                     @csrf @method('PATCH')
@@ -165,6 +177,15 @@
                             </div>
                             <p class="mt-1 text-[10px] font-black uppercase tracking-wide text-brand-gold">{{ $notice->display_type === 'bar' ? 'Announcement bar' : 'Popup' }}</p>
                             <span class="mt-1 inline-flex rounded-full border px-2.5 py-1 text-[9px] font-black uppercase tracking-wider {{ $stateClasses }}">Public: {{ $publicationState === 'inactive' ? 'hidden' : $publicationState }}</span>
+                            @if($notice->display_type !== 'bar')
+                                <div class="mt-2 space-y-0.5 text-[9px] text-neutral-500">
+                                    <div><strong class="text-neutral-700">Display:</strong> {{ $notice->triggerSummary() }}</div>
+                                    <div><strong class="text-neutral-700">Dismissal:</strong> {{ $notice->dismissalSummary() }}</div>
+                                    @if($notice->excluded_paths)
+                                        <div><strong class="text-neutral-700">Excluded:</strong> <span class="font-mono text-[8px]">{{ implode(', ', $notice->excludedPathsList()) }}</span></div>
+                                    @endif
+                                </div>
+                            @endif
                             <p class="mt-2 truncate text-xs text-neutral-500">{{ $notice->link ?: 'Join Now flow' }}</p>
                             @if($notice->starts_at || $notice->expires_at)
                                 <p class="mt-2 text-[10px] text-neutral-500">
@@ -174,21 +195,22 @@
                             @endif
                         </div>
                     </div>
-                    @role('Admin')
-                        <div class="mt-4 grid grid-cols-3 gap-2 border-t border-zinc-100 pt-4">
-                            <form action="{{ route('admin.notices.toggle', $notice) }}" method="POST">
+                    <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-4">
+                        <a href="{{ route('admin.notices.preview', $notice) }}" target="_blank" class="flex-1 min-w-[70px] rounded-xl border border-zinc-200 px-3 py-2 text-center text-xs font-bold text-neutral-700 hover:bg-brand-gold hover:text-brand-dark" aria-label="Preview {{ $notice->title }}">Preview</a>
+                        @role('Admin')
+                            <form action="{{ route('admin.notices.toggle', $notice) }}" method="POST" class="flex-1 min-w-[70px]">
                                 @csrf @method('PATCH')
                                 <button type="submit" class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-xs font-bold" aria-label="{{ $notice->status === 'active' ? 'Deactivate' : 'Activate' }} {{ $notice->title }}">
                                     {{ $notice->status === 'active' ? 'Deactivate' : 'Activate' }}
                                 </button>
                             </form>
-                            <a href="{{ route('admin.notices.edit', $notice) }}" class="rounded-xl border border-zinc-200 px-3 py-2 text-center text-xs font-bold" aria-label="Edit {{ $notice->title }}">Edit</a>
-                            <form action="{{ route('admin.notices.destroy', $notice) }}" method="POST" onsubmit="return confirm('Permanently delete this notice? This cannot be undone.')">
+                            <a href="{{ route('admin.notices.edit', $notice) }}" class="flex-1 min-w-[70px] rounded-xl border border-zinc-200 px-3 py-2 text-center text-xs font-bold" aria-label="Edit {{ $notice->title }}">Edit</a>
+                            <form action="{{ route('admin.notices.destroy', $notice) }}" method="POST" onsubmit="return confirm('Permanently delete this notice? This cannot be undone.')" class="flex-1 min-w-[70px]">
                                 @csrf @method('DELETE')
                                 <button type="submit" class="w-full rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700" aria-label="Permanently delete {{ $notice->title }}">Delete</button>
                             </form>
-                        </div>
-                    @endrole
+                        @endrole
+                    </div>
                 </article>
             @empty
                 <div class="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-neutral-500">No global notices are currently scheduled.</div>

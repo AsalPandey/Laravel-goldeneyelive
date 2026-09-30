@@ -98,6 +98,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('courses/{course}/preview', [CoursesController::class, 'preview'])->name('courses.preview');
             Route::get('blog/{post}/preview', [PublicBlogController::class, 'preview'])->name('blog.preview');
+            Route::get('notices/{notice}/preview', [NoticeController::class, 'preview'])->name('notices.preview');
             Route::resource('courses', CourseController::class)->except('destroy')->middlewareFor(['edit', 'update'], 'role:Admin');
             Route::resource('categories', CourseCategoryController::class)->except('destroy')->middlewareFor(['edit', 'update'], 'role:Admin');
             Route::patch('categories/{id}/toggle-status', [CourseCategoryController::class, 'toggleStatus'])->name('categories.toggle-status')->middleware('role:Admin');

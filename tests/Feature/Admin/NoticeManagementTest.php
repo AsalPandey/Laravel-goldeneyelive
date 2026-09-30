@@ -282,4 +282,67 @@ class NoticeManagementTest extends TestCase
         $this->assertStringContainsString('dismissedVersion === notice.dataset.noticeVersion', $after);
         $this->assertStringContainsString('12 * 60 * 60 * 1000', $after);
     }
+
+    public function test_editing_queued_notice_preserves_live_winning_notice_publication_state(): void
+    {
+        $liveNoticeA = Notice::factory()->create([
+            'title' => 'Winning Live Notice A',
+            'status' => 'active',
+            'display_type' => 'popup',
+            'is_urgent' => true,
+        ]);
+
+        $queuedNoticeB = Notice::factory()->create([
+            'title' => 'Queued Notice B',
+            'status' => 'active',
+            'display_type' => 'popup',
+            'is_urgent' => false,
+        ]);
+
+        // Edit Notice B's text/content
+        $this->actingAs($this->admin)->put(route('admin.notices.update', $queuedNoticeB), [
+            'title' => 'Updated Queued Notice B Title',
+            'subtitle' => 'Updated Subtitle for B',
+            'status' => 'active',
+            'display_type' => 'popup',
+            'is_urgent' => false,
+        ])->assertRedirect(route('admin.notices.index'));
+
+        // Notice A must retain its active status and remain the winning live notice
+        $this->assertSame('active', $liveNoticeA->fresh()->status);
+        $this->assertSame('active', $queuedNoticeB->fresh()->status);
+
+        cache()->flush();
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('Winning Live Notice A')
+            ->assertDontSee('Updated Queued Notice B Title');
+    }
+
+    public function test_editing_live_notice_preserves_queued_notice_state(): void
+    {
+        $liveNoticeA = Notice::factory()->create([
+            'title' => 'Live Urgent Notice',
+            'status' => 'active',
+            'display_type' => 'popup',
+            'is_urgent' => true,
+        ]);
+
+        $queuedNoticeB = Notice::factory()->create([
+            'title' => 'Queued Regular Notice',
+            'status' => 'active',
+            'display_type' => 'popup',
+            'is_urgent' => false,
+        ]);
+
+        $this->actingAs($this->admin)->put(route('admin.notices.update', $liveNoticeA), [
+            'title' => 'Live Urgent Notice Revised',
+            'status' => 'active',
+            'display_type' => 'popup',
+            'is_urgent' => true,
+        ])->assertRedirect(route('admin.notices.index'));
+
+        $this->assertSame('active', $queuedNoticeB->fresh()->status);
+        $this->assertSame('active', $liveNoticeA->fresh()->status);
+    }
 }

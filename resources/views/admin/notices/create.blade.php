@@ -99,6 +99,60 @@
                     </div>
                 </div>
 
+                <div class="p-8 bg-zinc-50 rounded-[2rem] border border-zinc-100 space-y-6">
+                    <div class="border-b border-zinc-200/60 pb-3">
+                        <h4 class="text-[11px] font-black uppercase text-brand-dark tracking-widest flex items-center gap-2">
+                            <i class="fas fa-sliders-h text-brand-gold"></i> Popup Trigger & Targeting Controls
+                        </h4>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Trigger Mode</label>
+                            <select name="trigger_mode" class="w-full bg-white border-zinc-200 rounded-2xl p-4 text-sm font-bold text-brand-dark focus:border-brand-gold focus:ring-4 focus:ring-brand-gold/10 transition-all">
+                                <option value="delay_or_scroll" {{ old('trigger_mode', 'delay_or_scroll') === 'delay_or_scroll' ? 'selected' : '' }}>Delay OR Scroll (Whichever is first)</option>
+                                <option value="delay" {{ old('trigger_mode') === 'delay' ? 'selected' : '' }}>Time Delay Only</option>
+                                <option value="scroll" {{ old('trigger_mode') === 'scroll' ? 'selected' : '' }}>Page Scroll Only</option>
+                                <option value="immediate" {{ old('trigger_mode') === 'immediate' ? 'selected' : '' }}>Immediate on Load</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Delay Seconds</label>
+                            <input type="number" name="delay_seconds" min="0" max="60" value="{{ old('delay_seconds', 10) }}"
+                                   class="w-full bg-white border-zinc-200 rounded-2xl p-4 text-sm font-bold text-brand-dark focus:border-brand-gold focus:ring-4 focus:ring-brand-gold/10 transition-all"
+                                   placeholder="10">
+                            <p class="text-[10px] text-neutral-400 mt-1">Seconds before popup opens (0–60s).</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Scroll Threshold (%)</label>
+                            <input type="number" name="scroll_threshold" min="0" max="100" value="{{ old('scroll_threshold', 25) }}"
+                                   class="w-full bg-white border-zinc-200 rounded-2xl p-4 text-sm font-bold text-brand-dark focus:border-brand-gold focus:ring-4 focus:ring-brand-gold/10 transition-all"
+                                   placeholder="25">
+                            <p class="text-[10px] text-neutral-400 mt-1">Percentage of page scrolled (0–100%).</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Dismissal Suppression (Hours)</label>
+                            <input type="number" name="dismissal_hours" min="1" max="720" value="{{ old('dismissal_hours', 12) }}"
+                                   class="w-full bg-white border-zinc-200 rounded-2xl p-4 text-sm font-bold text-brand-dark focus:border-brand-gold focus:ring-4 focus:ring-brand-gold/10 transition-all"
+                                   placeholder="12">
+                            <p class="text-[10px] text-neutral-400 mt-1">Hours popup stays hidden after visitor closes it (default 12).</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Excluded Paths</label>
+                            <input type="text" name="excluded_paths" value="{{ old('excluded_paths', '/join-now') }}"
+                                   class="w-full bg-white border-zinc-200 rounded-2xl p-4 text-sm font-bold text-brand-dark focus:border-brand-gold focus:ring-4 focus:ring-brand-gold/10 transition-all"
+                                   placeholder="/join-now, /checkout">
+                            <p class="text-[10px] text-neutral-400 mt-1">Comma-separated URLs where this popup is suppressed.</p>
+                        </div>
+                    </div>
+                </div>
+
                 <div>
                     <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Popup/Standard Notice Graphic</label>
                     <p class="text-[10px] text-neutral-500 mb-4">Images appear on popup and standard notices. The top announcement bar intentionally does not display an image.</p>

@@ -66,9 +66,21 @@
 	            $noticeButtonText = trim((string) ($notice->button_text ?? '')) ?: $courseHelpCtaText;
 	            $noticeButtonText = strtolower($noticeButtonText) === 'ask for course guidance' ? 'Ask for Course Help' : $noticeButtonText;
 
+	            $version = ($notice->display_type ?? 'popup') === 'bar'
+	                ? sha1(json_encode($notice))
+	                : 'v'.($notice->display_version ?? 1);
+
+	            $excludedPaths = ['/join-now'];
+	            if (isset($notice->excluded_paths) && is_string($notice->excluded_paths)) {
+	                $paths = preg_split('/[\r\n,]+/', $notice->excluded_paths) ?: [];
+	                $excludedPaths = array_values(array_filter(array_map('trim', $paths)));
+	            } elseif (is_object($notice) && method_exists($notice, 'excludedPathsList')) {
+	                $excludedPaths = $notice->excludedPathsList();
+	            }
+
 	            return (object) [
 	                'id' => 'notice_'.$notice->id,
-	                'version' => sha1(json_encode($notice)),
+	                'version' => $version,
 	                'badge' => $notice->badge ?? 'Academy Support',
 	                'title' => $notice->title,
 	                'subtitle' => $notice->subtitle,
@@ -77,6 +89,11 @@
 	                'image' => \App\Support\PublicAsset::url($notice->image ?? null, 'site/img/carousel-1.png'),
 	                'display_type' => $notice->display_type ?? 'popup',
 	                'dismiss_text' => $popupDismissText,
+	                'trigger_mode' => $notice->trigger_mode ?? 'delay_or_scroll',
+	                'delay_seconds' => (int) ($notice->delay_seconds ?? 10),
+	                'scroll_threshold' => (int) ($notice->scroll_threshold ?? 25),
+	                'dismissal_hours' => (int) ($notice->dismissal_hours ?? 12),
+	                'excluded_paths' => $excludedPaths ?: ['/join-now'],
 	            ];
 	        };
 
@@ -98,9 +115,23 @@
             }
         }
 
+        if (! empty($isPreview) && isset($previewNotice) && $previewNotice) {
+            if (($previewNotice->display_type ?? 'popup') === 'bar') {
+                $noticeStripData = $buildNoticeData($previewNotice);
+            } else {
+                $noticePopupData = $buildNoticeData($previewNotice);
+            }
+        }
+
 	        if (! $noticePopupData && (($settings['popup_status'] ?? null) === 'active')) {
+	            $marketingFingerprint = sha1(json_encode([
+	                $popupBadgeText, $popupTitleText, $popupSubtitleText,
+	                $courseHelpCtaText, $popupLink, $settings['popup_image'] ?? null,
+	            ]));
+
 	            $noticePopupData = (object) [
 	                'id' => 'marketing_popup',
+	                'version' => 'm_'.$marketingFingerprint,
 	                'badge' => $popupBadgeText,
 	                'title' => $popupTitleText,
 	                'subtitle' => $popupSubtitleText,
@@ -109,6 +140,11 @@
 	                'image' => \App\Support\PublicAsset::url($settings['popup_image'] ?? null, 'site/img/carousel-1.png'),
 	                'display_type' => 'popup',
 	                'dismiss_text' => $popupDismissText,
+	                'trigger_mode' => 'delay_or_scroll',
+	                'delay_seconds' => 12,
+	                'scroll_threshold' => 25,
+	                'dismissal_hours' => 12,
+	                'excluded_paths' => ['/join-now'],
 	            ];
 	        }
 	    @endphp
@@ -167,7 +203,14 @@
     @include('sweetalert::alert')
 
     @if($noticePopupData)
-        <div id="siteNoticePopup" class="modal fade site-notice-popup" tabindex="-1" aria-hidden="true" aria-labelledby="siteNoticePopupTitle" @if($noticePopupData->subtitle) aria-describedby="siteNoticePopupDescription" @endif data-notice-id="{{ $noticePopupData->id }}">
+        <div id="siteNoticePopup" class="modal fade site-notice-popup" tabindex="-1" aria-hidden="true" aria-labelledby="siteNoticePopupTitle" @if($noticePopupData->subtitle) aria-describedby="siteNoticePopupDescription" @endif
+            data-notice-id="{{ $noticePopupData->id }}"
+            data-notice-version="{{ $noticePopupData->version }}"
+            data-trigger-mode="{{ $noticePopupData->trigger_mode ?? 'delay_or_scroll' }}"
+            data-delay-seconds="{{ $noticePopupData->delay_seconds ?? 10 }}"
+            data-scroll-threshold="{{ $noticePopupData->scroll_threshold ?? 25 }}"
+            data-dismissal-hours="{{ $noticePopupData->dismissal_hours ?? 12 }}"
+            data-excluded-paths="{{ json_encode($noticePopupData->excluded_paths ?? ['/join-now']) }}">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 overflow-hidden">
                     <button type="button" class="site-notice-popup-close" data-bs-dismiss="modal" aria-label="Close" onclick="dismissSitePopup('{{ $noticePopupData->id }}')">
@@ -196,17 +239,34 @@
         </div>
 	        <script>
 	            (function () {
-	                const popupId = '{{ $noticePopupData->id }}';
-	                const autoClosedKey = 'course_help_popup_closed_' + popupId;
+	                const popup = document.getElementById('siteNoticePopup');
+	                if (!popup) return;
+
+	                const popupId = popup.dataset.noticeId;
+	                const currentVersion = popup.dataset.noticeVersion || 'v1';
+	                const isPreview = {{ ($isPreview ?? false) ? 'true' : 'false' }};
+	                const dismissalHours = Math.max(1, Number(popup.dataset.dismissalHours) || 12);
+	                const triggerMode = popup.dataset.triggerMode || 'delay_or_scroll';
+	                const delaySeconds = Math.max(0, Number(popup.dataset.delaySeconds) || 10);
+	                const autoDelayMs = delaySeconds * 1000;
+	                const scrollPercent = Math.min(100, Math.max(0, Number(popup.dataset.scrollThreshold) || 25));
+	                const scrollThreshold = scrollPercent / 100;
+	                let excludedPaths = ['/join-now'];
+	                try {
+	                    if (popup.dataset.excludedPaths) {
+	                        const parsed = JSON.parse(popup.dataset.excludedPaths);
+	                        if (Array.isArray(parsed)) excludedPaths = parsed;
+	                    }
+	                } catch (e) {}
+
 	                const dismissedKey = 'popup_dismissed_' + popupId;
-	                const autoDelayMs = 12000;
 	                let autoOpened = false;
 	                let delayElapsed = false;
 	                let scrollTriggered = false;
 	                let popupReturnFocus = null;
 
 	                function popupElement() {
-	                    return document.getElementById('siteNoticePopup');
+	                    return popup;
 	                }
 
 	                function popupCtaElement() {
@@ -246,43 +306,50 @@
 	                    }
 	                }
 
-	                function recentlyDismissed() {
-	                    const lastDismiss = localStorage.getItem(dismissedKey);
+	                function isPathExcluded() {
+	                    if (isPreview) return false;
+	                    const currentPath = window.location.pathname.toLowerCase();
+	                    return excludedPaths.some(excluded => {
+	                        const trimmed = (excluded || '').trim().toLowerCase();
+	                        return trimmed.length > 0 && currentPath.includes(trimmed);
+	                    });
+	                }
 
-	                    if (!lastDismiss) {
+	                function isDismissed() {
+	                    if (isPreview) return false;
+	                    const raw = localStorage.getItem(dismissedKey);
+	                    if (!raw) return false;
+
+	                    const [storedVersion, storedTimestamp] = raw.split('|');
+	                    if (storedVersion !== currentVersion) {
 	                        return false;
 	                    }
 
-	                    return (Date.now() - Number(lastDismiss)) < (12 * 60 * 60 * 1000);
+	                    const elapsed = Date.now() - Number(storedTimestamp);
+	                    return elapsed >= 0 && elapsed < (dismissalHours * 60 * 60 * 1000);
 	                }
 
-	                function rememberDismissal(id) {
-	                    sessionStorage.setItem(autoClosedKey, '1');
-	                    localStorage.setItem('popup_dismissed_' + id, String(Date.now()));
+	                function rememberDismissal() {
+	                    if (isPreview) return;
+	                    localStorage.setItem(dismissedKey, currentVersion + '|' + Date.now());
 	                }
 
 	                window.dismissSitePopup = function (id) {
-	                    const popup = popupElement();
-	                    if (popup) {
-	                        const modal = window.bootstrap ? bootstrap.Modal.getInstance(popup) : null;
-	                        if (modal) {
-	                            modal.hide();
-	                        }
+	                    if (window.bootstrap) {
+	                        const modal = bootstrap.Modal.getInstance(popup);
+	                        if (modal) modal.hide();
 	                    }
-
-	                    rememberDismissal(id);
+	                    rememberDismissal();
 	                };
 
 	                window.openSiteNoticePopup = function (options = {}) {
-	                    const popup = popupElement();
-
 	                    if (!popup || !window.bootstrap) {
 	                        return false;
 	                    }
 
 	                    const force = options.force === true;
 
-	                    if (!force && (sessionStorage.getItem(autoClosedKey) || recentlyDismissed())) {
+	                    if (!force && (isDismissed() || isPathExcluded())) {
 	                        return false;
 	                    }
 
@@ -295,8 +362,8 @@
 	                    return true;
 	                };
 
-	                popupElement()?.addEventListener('hidden.bs.modal', function () {
-	                    rememberDismissal(popupId);
+	                popup.addEventListener('hidden.bs.modal', function () {
+	                    rememberDismissal();
 
 	                    if (popupReturnFocus?.isConnected) {
 	                        popupReturnFocus.focus();
@@ -323,35 +390,56 @@
 	                    });
 	                });
 
-	                function maybeAutoOpen() {
-	                    if (autoOpened || ! delayElapsed || ! scrollTriggered || window.location.pathname.includes('/join-now')) {
+	                function checkAndTrigger() {
+	                    if (autoOpened || isPathExcluded() || isDismissed()) {
 	                        return;
 	                    }
 
-	                    autoOpened = window.openSiteNoticePopup({
-	                        force: false,
-	                    });
+	                    let shouldOpen = false;
+	                    if (isPreview || triggerMode === 'immediate') {
+	                        shouldOpen = true;
+	                    } else if (triggerMode === 'delay') {
+	                        shouldOpen = delayElapsed;
+	                    } else if (triggerMode === 'scroll') {
+	                        shouldOpen = scrollTriggered;
+	                    } else { // 'delay_or_scroll'
+	                        shouldOpen = delayElapsed || scrollTriggered;
+	                    }
+
+	                    if (shouldOpen) {
+	                        autoOpened = window.openSiteNoticePopup({
+	                            force: isPreview,
+	                        });
+	                    }
 	                }
 
 	                function updateScrollTrigger() {
-	                    if (scrollTriggered || autoOpened || window.location.pathname.includes('/join-now')) {
+	                    if (scrollTriggered || autoOpened || isPathExcluded()) {
 	                        return;
 	                    }
 
 	                    const scrollable = document.documentElement.scrollHeight - window.innerHeight;
 
-	                    if (scrollable <= 0 || (window.scrollY / scrollable) >= 0.25) {
+	                    if (scrollable <= 0 || (window.scrollY / scrollable) >= scrollThreshold) {
 	                        scrollTriggered = true;
-	                        maybeAutoOpen();
+	                        checkAndTrigger();
 	                    }
 	                }
 
 	                window.addEventListener('load', function () {
+	                    if (isPreview || triggerMode === 'immediate') {
+	                        checkAndTrigger();
+	                        return;
+	                    }
+
 	                    updateScrollTrigger();
-	                    window.setTimeout(function () {
-	                        delayElapsed = true;
-	                        maybeAutoOpen();
-	                    }, autoDelayMs);
+
+	                    if (triggerMode !== 'scroll') {
+	                        window.setTimeout(function () {
+	                            delayElapsed = true;
+	                            checkAndTrigger();
+	                        }, autoDelayMs);
+	                    }
 	                });
 
 	                window.addEventListener('scroll', updateScrollTrigger, { passive: true });
