@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Traits\HasUniqueSlug;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +31,25 @@ class BlogPost extends Model
             ->where('slug', '!=', '')
             ->whereNotNull('published_at')
             ->where('published_at', '<=', now());
+    }
+
+    public function scopeScheduled(Builder $query, mixed $now = null): Builder
+    {
+        return $query
+            ->where('status', 'published')
+            ->whereNotNull('slug')
+            ->where('slug', '!=', '')
+            ->whereNotNull('published_at')
+            ->where('published_at', '>', $now ?? now());
+    }
+
+    public static function nextScheduledPublication(mixed $now = null): ?CarbonInterface
+    {
+        $timestamp = static::query()
+            ->scheduled($now)
+            ->min('published_at');
+
+        return $timestamp ? Carbon::parse($timestamp) : null;
     }
 
     public function courses(): BelongsToMany

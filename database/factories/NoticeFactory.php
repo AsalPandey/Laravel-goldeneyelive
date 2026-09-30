@@ -18,8 +18,8 @@ class NoticeFactory extends Factory
     public function definition(): array
     {
         return [
-            'title' => $this->faker->sentence(),
-            'subtitle' => $this->faker->paragraph(),
+            'title' => $this->faker->sentence(3),
+            'subtitle' => $this->faker->sentence(6),
             'image' => 'site/img/carousel-1.png',
             'status' => 'active',
             'display_type' => 'popup',

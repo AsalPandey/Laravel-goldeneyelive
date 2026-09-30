@@ -147,7 +147,9 @@ class NoticeController extends Controller
         unset($validated['image_path'], $validated['remove_image'], $validated['reset_dismissal']);
         $uploadedImage = $request->hasFile('image') ? $validated['image'] : null;
 
-        $isExplicitActivation = $notice->status !== 'active' && ($validated['status'] ?? null) === 'active';
+        $isDisplayTypeChanged = array_key_exists('display_type', $validated) && $validated['display_type'] !== $notice->display_type;
+        $isExplicitActivation = ($notice->status !== 'active' && ($validated['status'] ?? null) === 'active')
+            || (($validated['status'] ?? $notice->status) === 'active' && $isDisplayTypeChanged);
 
         $hasPublicContentChanged = false;
         $publicAttributes = ['title', 'subtitle', 'badge', 'image', 'link', 'button_text', 'display_type'];

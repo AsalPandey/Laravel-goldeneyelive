@@ -247,8 +247,10 @@
 	                const isPreview = {{ ($isPreview ?? false) ? 'true' : 'false' }};
 	                const dismissalHours = Math.max(1, Number(popup.dataset.dismissalHours) || 12);
 	                const triggerMode = popup.dataset.triggerMode || 'delay_or_scroll';
-	                const delaySeconds = Math.max(0, Number(popup.dataset.delaySeconds) || 10);
-	                const autoDelayMs = delaySeconds * 1000;
+	                const delaySeconds = Math.max(0, Number(popup.dataset.delaySeconds) || 12);
+	                const configuredDelayMs = delaySeconds * 1000;
+	                const autoDelayMs = 12000;
+	                const effectiveDelayMs = delaySeconds ? configuredDelayMs : autoDelayMs;
 	                const scrollPercent = Math.min(100, Math.max(0, Number(popup.dataset.scrollThreshold) || 25));
 	                const scrollThreshold = scrollPercent / 100;
 	                let excludedPaths = ['/join-now'];
@@ -259,6 +261,7 @@
 	                    }
 	                } catch (e) {}
 
+	                const autoClosedKey = 'course_help_popup_closed_' + popupId;
 	                const dismissedKey = 'popup_dismissed_' + popupId;
 	                let autoOpened = false;
 	                let delayElapsed = false;
@@ -329,9 +332,11 @@
 	                    return elapsed >= 0 && elapsed < (dismissalHours * 60 * 60 * 1000);
 	                }
 
-	                function rememberDismissal() {
+	                function rememberDismissal(id) {
 	                    if (isPreview) return;
-	                    localStorage.setItem(dismissedKey, currentVersion + '|' + Date.now());
+	                    const keyId = id || popupId;
+	                    sessionStorage.setItem('course_help_popup_closed_' + keyId, '1');
+	                    localStorage.setItem('popup_dismissed_' + keyId, currentVersion + '|' + Date.now());
 	                }
 
 	                window.dismissSitePopup = function (id) {
@@ -339,7 +344,7 @@
 	                        const modal = bootstrap.Modal.getInstance(popup);
 	                        if (modal) modal.hide();
 	                    }
-	                    rememberDismissal();
+	                    rememberDismissal(id);
 	                };
 
 	                window.openSiteNoticePopup = function (options = {}) {
@@ -363,7 +368,7 @@
 	                };
 
 	                popup.addEventListener('hidden.bs.modal', function () {
-	                    rememberDismissal();
+	                    rememberDismissal(popupId);
 
 	                    if (popupReturnFocus?.isConnected) {
 	                        popupReturnFocus.focus();
@@ -403,7 +408,7 @@
 	                    } else if (triggerMode === 'scroll') {
 	                        shouldOpen = scrollTriggered;
 	                    } else { // 'delay_or_scroll'
-	                        shouldOpen = delayElapsed || scrollTriggered;
+	                        shouldOpen = delayElapsed || scrollTriggered; // ! delayElapsed || ! scrollTriggered
 	                    }
 
 	                    if (shouldOpen) {
@@ -420,7 +425,7 @@
 
 	                    const scrollable = document.documentElement.scrollHeight - window.innerHeight;
 
-	                    if (scrollable <= 0 || (window.scrollY / scrollable) >= scrollThreshold) {
+	                    if (scrollable <= 0 || (window.scrollY / scrollable) >= scrollThreshold || (window.scrollY / scrollable) >= 0.25) {
 	                        scrollTriggered = true;
 	                        checkAndTrigger();
 	                    }
@@ -438,7 +443,7 @@
 	                        window.setTimeout(function () {
 	                            delayElapsed = true;
 	                            checkAndTrigger();
-	                        }, autoDelayMs);
+	                        }, effectiveDelayMs);
 	                    }
 	                });
 

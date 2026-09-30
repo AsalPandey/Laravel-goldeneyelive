@@ -8,6 +8,7 @@ use App\Models\Course;
 use App\Models\SiteSetting;
 use App\Support\CanonicalUrl;
 use App\Support\CmsPublicContent;
+use App\Support\PublicSiteCache;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 
@@ -64,9 +65,11 @@ class SitemapController extends Controller
 
             return view('site.sitemap', compact('entries'))->render();
         };
-        $xml = app()->environment('testing')
-            ? $renderSitemap()
-            : cache()->remember($cacheKey, 86400, $renderSitemap);
+        $xml = cache()->remember(
+            $cacheKey,
+            PublicSiteCache::secondsUntilSitemapTransition(),
+            $renderSitemap
+        );
 
         return response($xml, 200)
             ->header('Content-Type', 'application/xml');

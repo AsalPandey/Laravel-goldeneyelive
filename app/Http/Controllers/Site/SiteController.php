@@ -24,14 +24,14 @@ class SiteController extends Controller
      */
     public function index()
     {
-        $cachedData = cache()->remember('homepage_data', PublicSiteCache::secondsUntilNoticeTransition(), function (): array {
+        $cachedData = cache()->remember('homepage_data', PublicSiteCache::secondsUntilHomepageTransition(), function (): array {
             return $this->homepageDataForCache();
         });
 
         if (! $this->isPortableHomepageCache($cachedData)) {
             cache()->forget('homepage_data');
             $cachedData = $this->homepageDataForCache();
-            cache()->put('homepage_data', $cachedData, PublicSiteCache::secondsUntilNoticeTransition());
+            cache()->put('homepage_data', $cachedData, PublicSiteCache::secondsUntilHomepageTransition());
         }
 
         $viewData = collect($cachedData)
