@@ -85,16 +85,29 @@ trait InteractsWithAssets
 
         $path = public_path($directory);
 
-        try {
-            if (! File::isDirectory($path)) {
-                File::makeDirectory($path, 0755, true, true);
-            }
+        if (! File::isDirectory($path)) {
+            $created = File::makeDirectory($path, 0755, true, true);
+            if (! $created && ! File::isDirectory($path)) {
+                Log::error('Asset upload directory could not be created.', [
+                    'directory' => $directory,
+                    'path' => $path,
+                    'field' => $fieldName ?? 'photo',
+                ]);
 
-            $safeName = time().'_'.Str::random(5).'.'.$file->extension();
+                throw ValidationException::withMessages([
+                    $fieldName ?? 'photo' => 'Unable to save the uploaded image to the server disk. Please check directory permissions or select an image from the Media Vault.',
+                ]);
+            }
+        }
+
+        $safeName = time().'_'.Str::random(5).'.'.$file->extension();
+
+        try {
             $file->move($path, $safeName);
-        } catch (FileException|\Throwable $e) {
+        } catch (FileException $e) {
             Log::error('Asset upload failed due to filesystem error.', [
                 'directory' => $directory,
+                'path' => $path,
                 'field' => $fieldName ?? 'photo',
                 'exception' => $e::class,
                 'message' => $e->getMessage(),
