@@ -13,9 +13,17 @@ trait HasSlugRedirects
      */
     public static function bootHasSlugRedirects(): void
     {
-        static::deleting(function (Model $model): void {
+        static::deleted(function (Model $model): void {
             $model->slugRedirects()->delete();
         });
+    }
+
+    /**
+     * Keep owner SQL, cascades, model events, and slug history in one transaction.
+     */
+    public function delete(): ?bool
+    {
+        return $this->getConnection()->transaction(fn (): ?bool => parent::delete());
     }
 
     /**
