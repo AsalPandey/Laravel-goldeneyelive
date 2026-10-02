@@ -28,7 +28,8 @@ class BrandingRequest extends FormRequest
             $payload['google_maps_embed'] = $match[1] ?? $mapEmbed;
         }
 
-        if ($this->has('image_size_limit') && blank($this->input('image_size_limit'))) {
+        $imageSizeLimit = $this->input('image_size_limit');
+        if ($this->has('image_size_limit') && ($imageSizeLimit === null || (is_string($imageSizeLimit) && trim($imageSizeLimit) === ''))) {
             $payload['image_size_limit'] = SiteSetting::DEFAULT_IMAGE_SIZE_LIMIT;
         }
 
