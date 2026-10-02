@@ -745,6 +745,54 @@ class SlugRedirectHistoryReliabilityTest extends TestCase
     }
 
     /**
+     * Test 23 — Artificially orphaned course redirect returns 404 without performing database mutation.
+     */
+    public function test_artificially_orphaned_course_redirect_returns_404_without_database_mutation(): void
+    {
+        $orphan = SlugRedirect::create([
+            'redirectable_type' => Course::class,
+            'redirectable_id' => 999999,
+            'old_slug' => 'artificial-orphan-course-slug',
+        ]);
+        $beforeCount = SlugRedirect::count();
+
+        $response = $this->get('/courses/artificial-orphan-course-slug');
+
+        $response->assertNotFound();
+        $this->assertNull($response->headers->get('Location'));
+
+        $this->assertSame($beforeCount, SlugRedirect::count());
+        $this->assertDatabaseHas('slug_redirects', [
+            'id' => $orphan->id,
+            'old_slug' => 'artificial-orphan-course-slug',
+        ]);
+    }
+
+    /**
+     * Test 24 — Artificially orphaned blog redirect returns 404 without performing database mutation.
+     */
+    public function test_artificially_orphaned_blog_redirect_returns_404_without_database_mutation(): void
+    {
+        $orphan = SlugRedirect::create([
+            'redirectable_type' => BlogPost::class,
+            'redirectable_id' => 999999,
+            'old_slug' => 'artificial-orphan-blog-slug',
+        ]);
+        $beforeCount = SlugRedirect::count();
+
+        $response = $this->get('/blog/artificial-orphan-blog-slug');
+
+        $response->assertNotFound();
+        $this->assertNull($response->headers->get('Location'));
+
+        $this->assertSame($beforeCount, SlugRedirect::count());
+        $this->assertDatabaseHas('slug_redirects', [
+            'id' => $orphan->id,
+            'old_slug' => 'artificial-orphan-blog-slug',
+        ]);
+    }
+
+    /**
      * Helper to build a valid Course payload for updates.
      *
      * @param  array<string, mixed>  $overrides

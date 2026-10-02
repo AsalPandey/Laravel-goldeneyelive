@@ -56,7 +56,7 @@ class SlugRedirectService
 
     /**
      * Resolve a historical slug to its current owning model.
-     * Prunes orphan or self-referential records safely.
+     * Purely read-only; performs no persistence mutation on public requests.
      */
     public static function resolveRedirect(string $modelClass, string $slug): ?Model
     {
@@ -74,15 +74,11 @@ class SlugRedirectService
         $entity = $redirect->redirectable;
 
         if (! $entity) {
-            $redirect->delete();
-
             return null;
         }
 
-        // If the entity's current slug is the requested slug, this history entry is obsolete
+        // If the entity's current slug is the requested slug, do not redirect
         if ((string) $entity->slug === (string) $slug) {
-            $redirect->delete();
-
             return null;
         }
 
