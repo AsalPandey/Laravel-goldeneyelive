@@ -12,6 +12,8 @@ use App\Models\Teacher;
 use App\Models\Testimonial;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\File\Exception\FileException;
 
 trait InteractsWithAssets
 {
@@ -34,7 +36,7 @@ trait InteractsWithAssets
     protected function handleAssetUpload($request, string $fieldName, string $directory, ?string $oldPath = null): ?string
     {
         if ($request->hasFile($fieldName)) {
-            return $this->uploadAsset($request->file($fieldName), $directory, $oldPath);
+            return $this->uploadAsset($request->file($fieldName), $directory, $oldPath, $fieldName);
         }
 
         if ($request->filled($fieldName.'_path')) {
@@ -73,7 +75,7 @@ trait InteractsWithAssets
     /**
      * Handle file upload and return the relative path.
      */
-    protected function uploadAsset($file, string $directory = 'site/img', ?string $oldPath = null): string
+    protected function uploadAsset($file, string $directory = 'site/img', ?string $oldPath = null, ?string $fieldName = null): string
     {
         // Delete old asset if provided and not protected
         if ($oldPath) {
@@ -85,8 +87,14 @@ trait InteractsWithAssets
             File::makeDirectory($path, 0755, true, true);
         }
 
-        $safeName = time().'_'.Str::random(5).'.'.$file->extension();
-        $file->move($path, $safeName);
+        try {
+            $safeName = time().'_'.Str::random(5).'.'.$file->extension();
+            $file->move($path, $safeName);
+        } catch (FileException $e) {
+            throw ValidationException::withMessages([
+                $fieldName ?? 'photo' => 'Unable to save the uploaded image to the server disk. Please check directory permissions or select an image from the Media Vault.',
+            ]);
+        }
 
         return trim($directory, '/').'/'.$safeName;
     }

@@ -26,6 +26,10 @@ class MediaController extends Controller
                     continue;
                 }
 
+                if (str_starts_with($file->getFilename(), '.')) {
+                    continue;
+                }
+
                 try {
                     $size = $file->getSize();
                 } catch (RuntimeException) {
