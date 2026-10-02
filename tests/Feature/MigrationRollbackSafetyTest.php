@@ -150,6 +150,58 @@ class MigrationRollbackSafetyTest extends TestCase
         ]);
     }
 
+    public function test_join_now_optional_fields_nullable_migration_rollback_safely_handles_null_records(): void
+    {
+        $id = DB::table('join_now_queries')->insertGetId([
+            'firstName' => 'NullData',
+            'lastName' => null,
+            'email' => null,
+            'phone' => '9841000000',
+            'address' => null,
+            'course' => 'Full Stack Web Development',
+            'queries' => null,
+            'status' => 'new',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $migrationPath = database_path('migrations/2026_10_02_160000_make_optional_fields_nullable_on_join_now_queries_table.php');
+        $migration = require $migrationPath;
+
+        // Rollback should succeed without integrity constraint violations despite existing NULL records
+        $migration->down();
+
+        // Verify that existing NULL fields were coerced to empty strings to satisfy NOT NULL constraints
+        $record = DB::table('join_now_queries')->where('id', $id)->first();
+        $this->assertNotNull($record);
+        $this->assertSame('', $record->lastName);
+        $this->assertSame('', $record->email);
+        $this->assertSame('', $record->address);
+        $this->assertSame('', $record->queries);
+
+        // Reapply migration forward
+        $migration->up();
+
+        // Verify columns are nullable again by successfully inserting null values
+        $newId = DB::table('join_now_queries')->insertGetId([
+            'firstName' => 'PostMigrationNull',
+            'lastName' => null,
+            'email' => null,
+            'phone' => '9841111111',
+            'address' => null,
+            'course' => 'DevOps',
+            'queries' => null,
+            'status' => 'new',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $newRecord = DB::table('join_now_queries')->where('id', $newId)->first();
+        $this->assertNotNull($newRecord);
+        $this->assertNull($newRecord->lastName);
+        $this->assertNull($newRecord->email);
+    }
+
     /**
      * @return array<int, string>
      */

@@ -8,11 +8,13 @@ use App\Models\FAQ;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Services\SlugRedirectService;
+use App\Traits\InteractsWithAssets;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
@@ -514,6 +516,86 @@ class CourseCreationReliabilityTest extends TestCase
         Log::shouldHaveReceived('error')
             ->withArgs(function ($message, $context) {
                 return $message === 'Asset upload failed due to filesystem error.'
+                    && ($context['field'] ?? '') === 'photo';
+            });
+    }
+
+    /** Scenario P: Non-filesystem programming errors propagate as 500 without masking */
+    public function test_scenario_p_non_filesystem_programming_error_propagates(): void
+    {
+        $this->withoutExceptionHandling();
+
+        $temp = tempnam(sys_get_temp_dir(), 'test');
+        file_put_contents($temp, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', true));
+
+        $file = new class($temp, 'banner.png', 'image/png', null, true) extends UploadedFile
+        {
+            public function move(string $directory, ?string $name = null): \Symfony\Component\HttpFoundation\File\File
+            {
+                throw new \LogicException('Unexpected developer logic bug inside upload pipeline');
+            }
+        };
+
+        $payload = [
+            'name' => 'Advanced Cloud Computing',
+            'slug' => 'advanced-cloud-computing',
+            'category_id' => $this->category->id,
+            'instructor' => 'Cloud Architect',
+            'price' => 'Rs. 25,000',
+            'duration' => '3 Months',
+            'capacity' => '15 Seats',
+            'status' => 'active',
+            'description' => 'AWS and Azure cloud engineering.',
+            'course_outline' => 'VPC, EC2, IAM, S3, Kubernetes.',
+            'photo' => $file,
+        ];
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Unexpected developer logic bug inside upload pipeline');
+
+        $this->actingAs($this->admin)->post(route('admin.courses.store'), $payload);
+    }
+
+    /** Scenario Q: Directory creation failure logs error and redirects with validation message */
+    public function test_scenario_q_directory_creation_failure_converted_to_validation_error(): void
+    {
+        Log::spy();
+
+        $blockedDir = public_path('site/img/blocked_upload_dir_test');
+        if (File::exists($blockedDir)) {
+            File::delete($blockedDir);
+        }
+        file_put_contents($blockedDir, 'blocking file');
+
+        $temp = tempnam(sys_get_temp_dir(), 'test');
+        file_put_contents($temp, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', true));
+        $file = new UploadedFile($temp, 'banner.png', 'image/png', null, true);
+
+        $consumer = new class
+        {
+            use InteractsWithAssets;
+
+            public function triggerUpload($file, string $dir, string $field): string
+            {
+                return $this->uploadAsset($file, $dir, null, $field);
+            }
+        };
+
+        try {
+            $consumer->triggerUpload($file, 'site/img/blocked_upload_dir_test/subdir', 'photo');
+            $this->fail('Expected ValidationException was not thrown on directory creation failure.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('photo', $e->errors());
+            $this->assertStringContainsString('Unable to save the uploaded image', $e->errors()['photo'][0]);
+        } finally {
+            if (File::exists($blockedDir)) {
+                File::delete($blockedDir);
+            }
+        }
+
+        Log::shouldHaveReceived('error')
+            ->withArgs(function ($message, $context) {
+                return $message === 'Asset upload directory could not be created.'
                     && ($context['field'] ?? '') === 'photo';
             });
     }
