@@ -54,7 +54,7 @@ class MediaController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $imageLimit = (int) SiteSetting::getValue('image_size_limit', 2048);
+        $imageLimit = SiteSetting::getImageSizeLimit();
 
         $request->validate([
             'image' => ['required', 'image', 'mimes:jpeg,png,jpg,gif', "max:{$imageLimit}"],

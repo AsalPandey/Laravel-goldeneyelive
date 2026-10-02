@@ -9,7 +9,7 @@ class TeacherRequest extends CMSRequest
 {
     public function rules(): array
     {
-        $imageLimit = SiteSetting::getValue('image_size_limit', 2048);
+        $imageLimit = SiteSetting::getImageSizeLimit();
 
         return array_merge(parent::rules(), [
             'name' => ['required', 'string', 'max:255'],

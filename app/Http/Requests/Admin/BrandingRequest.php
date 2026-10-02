@@ -28,6 +28,10 @@ class BrandingRequest extends FormRequest
             $payload['google_maps_embed'] = $match[1] ?? $mapEmbed;
         }
 
+        if ($this->has('image_size_limit') && blank($this->input('image_size_limit'))) {
+            $payload['image_size_limit'] = SiteSetting::DEFAULT_IMAGE_SIZE_LIMIT;
+        }
+
         $this->merge($payload);
     }
 
@@ -69,7 +73,7 @@ class BrandingRequest extends FormRequest
 
     public function rules(): array
     {
-        $imageLimit = SiteSetting::getValue('image_size_limit', 2048);
+        $imageLimit = SiteSetting::getImageSizeLimit();
 
         $rules = [
             'site_name' => ['nullable', 'string', 'max:255'],
@@ -95,7 +99,7 @@ class BrandingRequest extends FormRequest
             'geo_longitude' => ['nullable', 'string', 'max:255'],
             'google_maps_embed' => ['nullable', 'string', 'max:2048', new ApprovedMapEmbedUrl],
             'meta_keywords' => ['nullable', 'string'],
-            'image_size_limit' => ['nullable', 'integer', 'min:512', 'max:10240'],
+            'image_size_limit' => ['sometimes', 'required', 'integer', 'min:'.SiteSetting::MIN_IMAGE_SIZE_LIMIT, 'max:'.SiteSetting::MAX_IMAGE_SIZE_LIMIT],
             'hero_cta_1_text' => ['nullable', 'string', 'max:50'],
             'hero_cta_2_text' => ['nullable', 'string', 'max:50'],
             'popup_button_text' => ['nullable', 'string', 'max:50'],

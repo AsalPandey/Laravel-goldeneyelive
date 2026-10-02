@@ -9,7 +9,7 @@ class TestimonialRequest extends CMSRequest
 {
     public function rules(): array
     {
-        $imageLimit = SiteSetting::getValue('image_size_limit', 2048);
+        $imageLimit = SiteSetting::getImageSizeLimit();
         $rules = parent::rules();
         unset(
             $rules['meta_title'],

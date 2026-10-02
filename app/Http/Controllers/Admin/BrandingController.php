@@ -327,6 +327,9 @@ class BrandingController extends Controller
 
                 // BrandingRequest safely extracts and validates Google Maps iframe URLs.
                 $value = $validated[$key] ?? '';
+                if ($key === 'image_size_limit') {
+                    $value = (string) (is_numeric($value) ? (int) $value : SiteSetting::DEFAULT_IMAGE_SIZE_LIMIT);
+                }
 
                 $settingsData[] = [
                     'key' => $key,
@@ -417,7 +420,7 @@ class BrandingController extends Controller
      */
     public function storeAsset(Request $request)
     {
-        $imageLimit = (int) SiteSetting::getValue('image_size_limit', 2048);
+        $imageLimit = SiteSetting::getImageSizeLimit();
         $request->validate(['image' => "required|image|mimes:jpeg,png,jpg,gif|max:{$imageLimit}"]);
         $file = $request->file('image');
 

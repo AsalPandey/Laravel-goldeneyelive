@@ -17,7 +17,7 @@ class NoticeRequest extends CMSRequest
 
     public function rules(): array
     {
-        $imageLimit = SiteSetting::getValue('image_size_limit', 2048);
+        $imageLimit = SiteSetting::getImageSizeLimit();
 
         return array_merge(parent::rules(), [
             'title' => ['required', 'string', 'max:60'],
