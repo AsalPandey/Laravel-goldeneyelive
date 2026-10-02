@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use RuntimeException;
 
 class MediaController extends Controller
 {
@@ -21,13 +22,17 @@ class MediaController extends Controller
 
         if (File::isDirectory($path)) {
             foreach (File::allFiles($path) as $file) {
-                try {
-                    $realPath = $file->getRealPath() ?: $file->getPathname();
-                    $size = $file->getSize();
-                } catch (\Throwable) {
+                if (! $file->isFile()) {
                     continue;
                 }
 
+                try {
+                    $size = $file->getSize();
+                } catch (RuntimeException) {
+                    continue;
+                }
+
+                $realPath = $file->getRealPath() ?: $file->getPathname();
                 $relativePath = str_replace(public_path().DIRECTORY_SEPARATOR, '', $realPath);
 
                 $images[] = [

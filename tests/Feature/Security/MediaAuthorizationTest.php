@@ -7,6 +7,9 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
+use LogicException;
+use RuntimeException;
+use Symfony\Component\Finder\SplFileInfo;
 use Tests\TestCase;
 
 class MediaAuthorizationTest extends TestCase
@@ -108,6 +111,88 @@ class MediaAuthorizationTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertDontSee('mediaVaultModal');
+    }
+
+    public function test_media_index_gracefully_handles_disappearing_files_without_crashing(): void
+    {
+        $validTemp = tempnam(public_path('site/img'), 'valid_');
+        $this->assertNotFalse($validTemp);
+        file_put_contents($validTemp, 'sample-content');
+
+        $missingTemp = tempnam(public_path('site/img'), 'missing_');
+        $this->assertNotFalse($missingTemp);
+        unlink($missingTemp);
+
+        try {
+            $validFile = new SplFileInfo($validTemp, '', basename($validTemp));
+            $unlinkedFile = new SplFileInfo($missingTemp, '', basename($missingTemp));
+            $raceFile = new class($validTemp, '', 'race-condition-file.png') extends SplFileInfo
+            {
+                public function isFile(): bool
+                {
+                    return true;
+                }
+
+                public function getSize(): int
+                {
+                    throw new RuntimeException('SplFileInfo::getSize(): stat failed for disappearing file');
+                }
+            };
+
+            File::partialMock();
+            File::shouldReceive('isDirectory')->once()->andReturnTrue();
+            File::shouldReceive('allFiles')->once()->andReturn([$validFile, $unlinkedFile, $raceFile]);
+
+            $response = $this->actingAs($this->admin)
+                ->getJson(route('admin.media.index'))
+                ->assertOk();
+
+            $images = $response->json('images');
+            $this->assertCount(1, $images);
+            $this->assertSame(basename($validTemp), $images[0]['name']);
+            $this->assertSame('site/img/'.basename($validTemp), $images[0]['path']);
+        } finally {
+            if (file_exists($validTemp)) {
+                unlink($validTemp);
+            }
+        }
+    }
+
+    public function test_media_index_does_not_swallow_unexpected_non_runtime_exceptions(): void
+    {
+        $validTemp = tempnam(public_path('site/img'), 'valid_');
+        $this->assertNotFalse($validTemp);
+        file_put_contents($validTemp, 'sample-content');
+
+        try {
+            $errorFile = new class($validTemp, '', 'error-file.png') extends SplFileInfo
+            {
+                public function isFile(): bool
+                {
+                    return true;
+                }
+
+                public function getSize(): int
+                {
+                    throw new LogicException('Unexpected logic error during stat');
+                }
+            };
+
+            File::partialMock();
+            File::shouldReceive('isDirectory')->once()->andReturnTrue();
+            File::shouldReceive('allFiles')->once()->andReturn([$errorFile]);
+
+            $this->expectException(LogicException::class);
+            $this->expectExceptionMessage('Unexpected logic error during stat');
+
+            $this->actingAs($this->admin)
+                ->withoutExceptionHandling()
+                ->getJson(route('admin.media.index'));
+        } finally {
+            if (file_exists($validTemp)) {
+                unlink($validTemp);
+            }
+        }
     }
 
     private function fakePng(string $name): UploadedFile
