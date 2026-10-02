@@ -173,12 +173,8 @@ class CourseController extends Controller
 
                 if ($oldCourseName !== $course->name) {
                     Testimonial::where('course_id', $course->id)
-                        ->orWhere(function ($query) use ($oldCourseName): void {
-                            $query->whereNull('course_id')->where('course_name', $oldCourseName);
-                        })
                         ->update([
                             'course_name' => $course->name,
-                            'course_id' => $course->id,
                         ]);
                 }
 
