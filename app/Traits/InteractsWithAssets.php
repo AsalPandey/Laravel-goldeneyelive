@@ -37,7 +37,7 @@ trait InteractsWithAssets
     protected function handleAssetUpload($request, string $fieldName, string $directory, ?string $oldPath = null): ?string
     {
         if ($request->hasFile($fieldName)) {
-            return $this->uploadAsset($request->file($fieldName), $directory, $oldPath, $fieldName);
+            return $this->uploadAsset($request->file($fieldName), $directory, null, $fieldName);
         }
 
         if ($request->filled($fieldName.'_path')) {

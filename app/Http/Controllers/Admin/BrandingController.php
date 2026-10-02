@@ -16,6 +16,7 @@ use App\Traits\InteractsWithAssets;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\View\View;
 use RealRashid\SweetAlert\Facades\Alert;
@@ -342,57 +343,59 @@ class BrandingController extends Controller
         // Batch prepare image settings
         $replacedImages = [];
         $uploadedImages = [];
-        foreach ($imageKeys as $imageKey) {
-            $pathKey = $imageKey.'_path';
-            $removeKey = 'remove_'.$imageKey;
-            $isRemovable = in_array($imageKey, self::REMOVABLE_IMAGE_KEYS, true);
-            $hasExplicitRemoval = $isRemovable && $request->boolean($removeKey);
-            $hasSelectedPath = filled($validated[$pathKey] ?? null);
+        try {
+            foreach ($imageKeys as $imageKey) {
+                $hasUploadedFile = $request->hasFile($imageKey);
+                $pathKey = $imageKey.'_path';
+                $removeKey = 'remove_'.$imageKey;
+                $isRemovable = in_array($imageKey, self::REMOVABLE_IMAGE_KEYS, true);
+                $hasExplicitRemoval = $isRemovable && $request->boolean($removeKey);
+                $hasSelectedPath = filled($validated[$pathKey] ?? null);
 
-            if (! $request->hasFile($imageKey) && ! $hasExplicitRemoval && ! $hasSelectedPath) {
-                continue;
-            }
-
-            $oldPath = SiteSetting::query()->where('key', $imageKey)->value('value');
-            $newPath = $this->resolveAssetUpdate(
-                $request,
-                $imageKey,
-                'site/img',
-                $oldPath,
-                $isRemovable ? $removeKey : null,
-            );
-
-            $settingsData[] = [
-                'key' => $imageKey,
-                'value' => $newPath ?? '',
-                'type' => 'image',
-            ];
-
-            if ($oldPath !== $newPath) {
-                $replacedImages[] = ['old' => $oldPath, 'new' => $newPath];
-            }
-
-            if ($request->hasFile($imageKey) && $newPath) {
-                $uploadedImages[] = $newPath;
-            }
-        }
-
-        // Perform Upsert (requires unique key on 'key' column)
-        if (! empty($settingsData)) {
-            try {
-                SiteSetting::upsert($settingsData, ['key'], ['value', 'type']);
-            } catch (\Throwable $exception) {
-                foreach ($uploadedImages as $uploadedImage) {
-                    $this->secureAssetDeletion($uploadedImage);
+                if (! $hasUploadedFile && ! $hasExplicitRemoval && ! $hasSelectedPath) {
+                    continue;
                 }
 
-                throw $exception;
+                $oldPath = SiteSetting::query()->where('key', $imageKey)->value('value');
+                $newPath = $this->resolveAssetUpdate(
+                    $request,
+                    $imageKey,
+                    'site/img',
+                    $oldPath,
+                    $isRemovable ? $removeKey : null,
+                );
+
+                $settingsData[] = [
+                    'key' => $imageKey,
+                    'value' => $newPath ?? '',
+                    'type' => 'image',
+                ];
+
+                if ($oldPath !== $newPath) {
+                    $replacedImages[] = ['old' => $oldPath, 'new' => $newPath];
+                }
+
+                if ($hasUploadedFile && $newPath) {
+                    $uploadedImages[] = $newPath;
+                }
             }
 
+            if (! empty($settingsData)) {
+                DB::transaction(fn (): int => SiteSetting::upsert($settingsData, ['key'], ['value', 'type']));
+            }
+        } catch (\Throwable $exception) {
+            foreach ($uploadedImages as $uploadedImage) {
+                $this->secureAssetDeletion($uploadedImage);
+            }
+
+            throw $exception;
+        }
+
+        DB::afterCommit(function () use ($replacedImages): void {
             foreach ($replacedImages as $replacement) {
                 $this->deleteReplacedAsset($replacement['old'], $replacement['new']);
             }
-        }
+        });
 
         // Cache clear for site settings, asset vault, and homepage
         cache()->forget('site_settings');
