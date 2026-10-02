@@ -105,7 +105,42 @@
                             </div>
                         </div>
 
-                        <x-seo-aeo-fields :model="$category" />
+                        <div class="p-6 bg-neutral-50/50 rounded-2xl border border-neutral-100 space-y-3">
+                            <div class="flex items-center gap-3 text-neutral-700">
+                                <i class="fa fa-info-circle text-brand-gold text-base" aria-hidden="true"></i>
+                                <h3 class="text-xs font-black uppercase tracking-widest text-neutral-600">Search & Catalogue Navigation</h3>
+                            </div>
+                            <p class="text-xs text-neutral-500 leading-relaxed">
+                                Category filters serve as catalogue navigation for students on the courses page, not standalone search landing pages. Independent search landing pages are managed separately.
+                            </p>
+                        </div>
+
+                        @role('Admin')
+                            @if(filled($category->meta_title) || filled($category->meta_description) || filled($category->meta_keywords) || filled($category->aeo_summary))
+                                <details class="p-6 bg-neutral-50/50 rounded-2xl border border-neutral-100 text-xs text-neutral-600 space-y-3">
+                                    <summary class="font-black uppercase tracking-widest text-neutral-400 cursor-pointer hover:text-neutral-700">
+                                        Reserved Legacy Metadata (Inactive / Stored)
+                                    </summary>
+                                    <p class="text-[11px] text-neutral-400 mt-2">
+                                        These fields are preserved from legacy versions. Because category filters are catalogue navigation rather than standalone search landing pages, this metadata is safely stored but not active on public search engines.
+                                    </p>
+                                    <div class="space-y-2 pt-2">
+                                        @if(filled($category->meta_title))
+                                            <div><strong class="text-neutral-500">Stored Title:</strong> <span class="font-mono text-[11px]">{{ $category->meta_title }}</span></div>
+                                        @endif
+                                        @if(filled($category->meta_description))
+                                            <div><strong class="text-neutral-500">Stored Description:</strong> <span class="font-mono text-[11px]">{{ $category->meta_description }}</span></div>
+                                        @endif
+                                        @if(filled($category->meta_keywords))
+                                            <div><strong class="text-neutral-500">Stored Keywords:</strong> <span class="font-mono text-[11px]">{{ $category->meta_keywords }}</span></div>
+                                        @endif
+                                        @if(filled($category->aeo_summary))
+                                            <div><strong class="text-neutral-500">Stored AEO Summary:</strong> <span class="font-mono text-[11px]">{{ $category->aeo_summary }}</span></div>
+                                        @endif
+                                    </div>
+                                </details>
+                            @endif
+                        @endrole
                     </div>
                 </div>
 

@@ -102,7 +102,15 @@
                                 @error('description') <p class="text-rose-500 text-[10px] font-bold mt-1 uppercase">{{ $message }}</p> @enderror
                             </div>
                         </div>
-                        <x-seo-aeo-fields />
+                        <div class="p-6 bg-neutral-50/50 rounded-2xl border border-neutral-100 space-y-3">
+                            <div class="flex items-center gap-3 text-neutral-700">
+                                <i class="fa fa-info-circle text-orange-600 text-base" aria-hidden="true"></i>
+                                <h3 class="text-xs font-black uppercase tracking-widest text-neutral-600">Search & Catalogue Navigation</h3>
+                            </div>
+                            <p class="text-xs text-neutral-500 leading-relaxed">
+                                Category filters serve as catalogue navigation for students on the courses page, not standalone search landing pages. Independent search landing pages are managed separately.
+                            </p>
+                        </div>
                     </div>
                 </div>
 

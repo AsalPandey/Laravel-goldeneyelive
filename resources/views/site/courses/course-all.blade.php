@@ -151,7 +151,7 @@
                             @endif
                             @if($categorySlug)
                                 <span class="badge bg-zinc-100 text-brand-dark border border-zinc-200 px-3 py-1.5 rounded-pill font-bold" style="font-size: 11px;">
-                                    Category: {{ $categories->firstWhere('slug', $categorySlug)?->name ?? $categorySlug }}
+                                    Category: {{ $activeCategoryName ?? $categories->firstWhere('slug', $categorySlug)?->name ?? $categorySlug }}
                                 </span>
                             @endif
                             <a href="{{ route('courses-all') }}" class="btn btn-link text-danger p-0 ms-2 small fw-bold text-decoration-none">

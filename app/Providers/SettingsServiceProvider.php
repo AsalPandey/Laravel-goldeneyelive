@@ -88,14 +88,19 @@ class SettingsServiceProvider extends ServiceProvider
                 ];
             });
 
-            $view->with([
+            $viewDataToShare = [
                 'settings' => $viewData['settings'] ?? [],
                 'footerFaqs' => collect($viewData['footerFaqs'] ?? [])->map(fn ($item) => (object) $item),
                 'activeNotice' => ($viewData['activeNotice'] ?? null) ? (object) $viewData['activeNotice'] : null,
                 'activeNoticeBar' => ($viewData['activeNoticeBar'] ?? null) ? (object) $viewData['activeNoticeBar'] : null,
                 'activeNoticePopup' => ($viewData['activeNoticePopup'] ?? null) ? (object) $viewData['activeNoticePopup'] : null,
-                'categories' => collect($viewData['activeCategories'] ?? [])->map(fn ($item) => (object) $item),
-            ]);
+            ];
+
+            if (! $view->offsetExists('categories')) {
+                $viewDataToShare['categories'] = collect($viewData['activeCategories'] ?? [])->map(fn ($item) => (object) $item);
+            }
+
+            $view->with($viewDataToShare);
         });
     }
 }

@@ -31,12 +31,16 @@ class CoursesController extends Controller
         $search = trim((string) $request->query('search'));
         $categorySlug = $request->query('category');
 
-        $categories = CourseCategory::where('status', 'active')
+        $categories = CourseCategory::publiclyVisible()
             ->withCount(['courses' => function ($query) {
                 $query->where('status', 'active');
             }])
             ->orderBy('order_priority', 'asc')
             ->get();
+
+        $activeCategoryName = $categorySlug
+            ? CourseCategory::where('slug', $categorySlug)->where('status', 'active')->value('name')
+            : null;
 
         $featuredCourses = Course::publiclyVisible()
             ->salesOrdered()
@@ -78,7 +82,7 @@ class CoursesController extends Controller
             ->paginate(9)
             ->withQueryString();
 
-        return view('site.courses.course-all', compact('courses', 'categories', 'featuredCourses', 'search', 'categorySlug'));
+        return view('site.courses.course-all', compact('courses', 'categories', 'featuredCourses', 'search', 'categorySlug', 'activeCategoryName'));
     }
 
     /**
