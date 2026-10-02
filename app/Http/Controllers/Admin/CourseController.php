@@ -14,8 +14,10 @@ use App\Services\SlugRedirectService;
 use App\Traits\InteractsWithAssets;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RealRashid\SweetAlert\Facades\Alert;
+use RuntimeException;
 
 class CourseController extends Controller
 {
@@ -91,8 +93,6 @@ class CourseController extends Controller
             DB::transaction(function () use ($validated, $faqIds) {
                 $course = Course::create($validated);
                 $course->faqs()->sync($faqIds);
-
-                DB::afterCommit(fn () => $this->clearSiteCache());
             });
         } catch (\Throwable $e) {
             if ($uploadedPhoto && $uploadedPhoto !== 'site/img/carousel-1.png') {
@@ -100,6 +100,8 @@ class CourseController extends Controller
             }
             throw $e;
         }
+
+        DB::afterCommit(fn () => $this->clearSiteCache());
 
         Alert::success('Success', 'Course created successfully.');
 
@@ -159,7 +161,7 @@ class CourseController extends Controller
         $newPhotoUploaded = $request->hasFile('photo') && $photoChanged;
 
         try {
-            DB::transaction(function () use ($course, $validated, $faqIds, $oldPhoto, $photoChanged, $oldCourseName, $oldSlug) {
+            DB::transaction(function () use ($course, $validated, $faqIds, $oldCourseName, $oldSlug) {
                 $course->update($validated);
                 if ($oldSlug !== $course->slug) {
                     SlugRedirectService::recordSlugChange($course, $oldSlug, $course->slug);
@@ -177,13 +179,6 @@ class CourseController extends Controller
                             'course_name' => $course->name,
                         ]);
                 }
-
-                DB::afterCommit(function () use ($oldPhoto, $photoChanged, $course) {
-                    if ($photoChanged) {
-                        $this->deleteReplacedAsset($oldPhoto, $course->photo);
-                    }
-                    $this->clearSiteCache();
-                });
             });
         } catch (\Throwable $e) {
             if ($newPhotoUploaded && isset($validated['photo']) && $validated['photo'] !== $oldPhoto) {
@@ -191,6 +186,13 @@ class CourseController extends Controller
             }
             throw $e;
         }
+
+        DB::afterCommit(function () use ($oldPhoto, $photoChanged, $course): void {
+            if ($photoChanged) {
+                $this->deleteReplacedAsset($oldPhoto, $course->photo);
+            }
+            $this->clearSiteCache();
+        });
 
         Alert::success('Success', 'Course updated successfully.');
 
@@ -239,5 +241,23 @@ class CourseController extends Controller
         Alert::success('Success', 'Course permanently deleted.');
 
         return back();
+    }
+
+    /**
+     * Cache backend failures must not contradict an already persisted Course write.
+     * Continue invalidating other keys; failed entries retain their bounded TTL.
+     */
+    protected function forgetSiteCacheKey(string $key): void
+    {
+        try {
+            parent::forgetSiteCacheKey($key);
+        } catch (RuntimeException $exception) {
+            Log::warning('Course change persisted, but public cache invalidation failed.', [
+                'key' => $key,
+                'route' => request()->route()?->getName(),
+                'exception' => $exception::class,
+                'message' => $exception->getMessage(),
+            ]);
+        }
     }
 }

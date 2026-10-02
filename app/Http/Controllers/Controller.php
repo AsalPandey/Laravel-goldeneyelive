@@ -31,7 +31,12 @@ abstract class Controller
         ], $extraKeys));
 
         foreach ($keys as $key) {
-            cache()->forget($key);
+            $this->forgetSiteCacheKey($key);
         }
+    }
+
+    protected function forgetSiteCacheKey(string $key): void
+    {
+        cache()->forget($key);
     }
 }
