@@ -43,7 +43,10 @@ class BlogRequest extends CMSRequest
                 'max:255',
                 'alpha_dash:ascii',
                 function (string $attribute, mixed $value, \Closure $fail) use ($blogId): void {
-                    $slug = (string) $value;
+                    if (! is_string($value)) {
+                        return;
+                    }
+                    $slug = $value;
                     if (filled($slug) && SlugRedirectService::hasConflict(BlogPost::class, $slug, $blogId ? (int) $blogId : null)) {
                         $fail('This URL slug has already been used by another article.');
                     }
