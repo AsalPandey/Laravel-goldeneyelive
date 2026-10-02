@@ -13,6 +13,7 @@ use App\Models\Teacher;
 use App\Models\Testimonial;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -363,5 +364,123 @@ class AdversarialCoreWorkflowReliabilityTest extends TestCase
         // Restore lead
         $this->actingAs($this->admin)->patch(route('admin.submissions.join_now.restore', $lead->id));
         $this->assertNotSoftDeleted('join_now_queries', ['id' => $lead->id]);
+    }
+
+    /** 14. Public Join Now minimal optional fields stores null cleanly without artificial empty strings */
+    public function test_join_now_submit_minimal_optional_fields_stores_null(): void
+    {
+        $payload = [
+            'full_name' => 'Saroj',
+            'phone' => '9847012345',
+            'course' => 'undecided',
+            'help_topic' => 'Choosing a course',
+        ];
+
+        $response = $this->post(route('join-now-submit'), $payload);
+
+        $response->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('join_now_queries', [
+            'firstName' => 'Saroj',
+            'lastName' => null,
+            'email' => null,
+            'address' => null,
+            'queries' => null,
+            'course' => 'Need help choosing a program',
+        ]);
+    }
+
+    /** 15. Course create double-submit rejects duplicate slug gracefully with 302, never 500 */
+    public function test_course_create_double_submit_fails_gracefully_with_validation_error(): void
+    {
+        $payload = [
+            'name' => 'Web Design Mastery',
+            'slug' => 'web-design-mastery',
+            'category_id' => $this->category->id,
+            'instructor' => 'Lead Designer',
+            'price' => 'Rs. 8,000',
+            'duration' => '2 Months',
+            'capacity' => '15 Seats',
+            'status' => 'active',
+            'description' => 'UI/UX and frontend HTML/CSS/Tailwind.',
+            'course_outline' => 'Wireframes, responsive layouts, portfolio site.',
+        ];
+
+        // First submit succeeds
+        $firstResponse = $this->actingAs($this->admin)->post(route('admin.courses.store'), $payload);
+        $firstResponse->assertRedirect(route('admin.courses.index'));
+        $this->assertDatabaseHas('courses', ['slug' => 'web-design-mastery']);
+
+        // Immediate duplicate submit with identical slug rejects gracefully with validation error
+        $secondResponse = $this->actingAs($this->admin)->post(route('admin.courses.store'), $payload);
+        $secondResponse->assertStatus(302);
+        $secondResponse->assertSessionHasErrors('slug');
+    }
+
+    /** 16. Course create with stale category, teacher, or FAQ relations fails validation cleanly */
+    public function test_course_create_with_stale_relations_fails_validation_cleanly(): void
+    {
+        $payload = [
+            'name' => 'Stale Relations Test Course',
+            'slug' => 'stale-relations-test-course',
+            'category_id' => 999999, // non-existent category
+            'teacher_id' => 888888, // non-existent teacher
+            'faqs' => [777777], // non-existent FAQ
+            'instructor' => '',
+            'price' => 'Rs. 5,000',
+            'duration' => '1 Month',
+            'capacity' => '10 Seats',
+            'status' => 'active',
+            'description' => 'Test description',
+            'course_outline' => 'Test outline',
+        ];
+
+        $response = $this->actingAs($this->admin)->post(route('admin.courses.store'), $payload);
+
+        $response->assertStatus(302);
+        $response->assertSessionHasErrors(['category_id', 'teacher_id', 'faqs.0']);
+        $this->assertDatabaseMissing('courses', ['slug' => 'stale-relations-test-course']);
+    }
+
+    /** 17. Production readiness command verifies schema readiness with 0 FAIL */
+    public function test_production_readiness_command_reports_zero_failures_for_schema(): void
+    {
+        $exitCode = Artisan::call('app:production-readiness', [
+            '--skip-dependency-audits' => true,
+        ]);
+
+        $this->assertSame(0, $exitCode);
+        $output = Artisan::output();
+        $this->assertStringContainsString('Readiness summary: 0 FAIL', $output);
+        $this->assertStringContainsString('Slug redirects schema', $output);
+        $this->assertStringContainsString('Core application schema', $output);
+        $this->assertStringContainsString('Course category schema', $output);
+    }
+
+    /** 18. Join now nullability migration forward and exact-path rollback integrity */
+    public function test_join_now_nullability_migration_forward_and_rollback_integrity(): void
+    {
+        $migration = require database_path('migrations/2026_10_02_160000_make_optional_fields_nullable_on_join_now_queries_table.php');
+
+        // Test rollback
+        $migration->down();
+        // Test re-forward
+        $migration->up();
+
+        // Verify columns are nullable in current state
+        $lead = JoinNowQuery::create([
+            'firstName' => 'Aayush',
+            'phone' => '9841234567',
+            'course' => 'IT Career Guidance',
+            'status' => 'new',
+        ]);
+
+        $this->assertDatabaseHas('join_now_queries', [
+            'id' => $lead->id,
+            'firstName' => 'Aayush',
+            'lastName' => null,
+            'email' => null,
+            'address' => null,
+            'queries' => null,
+        ]);
     }
 }

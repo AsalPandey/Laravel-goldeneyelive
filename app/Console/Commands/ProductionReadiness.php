@@ -102,6 +102,37 @@ class ProductionReadiness extends Command
                 && Schema::hasColumns('course_faq', ['course_id', 'faq_id']);
             $this->record($courseFaqReady ? 'PASS' : 'FAIL', 'Course-FAQ schema', $courseFaqReady ? 'required tables and columns present' : 'required schema is incomplete');
 
+            $slugRedirectsReady = Schema::hasTable('slug_redirects')
+                && Schema::hasColumns('slug_redirects', ['id', 'redirectable_type', 'redirectable_id', 'old_slug']);
+            $this->record($slugRedirectsReady ? 'PASS' : 'FAIL', 'Slug redirects schema', $slugRedirectsReady ? 'required table and columns present' : 'slug_redirects table or columns missing');
+
+            $requiredTables = [
+                'courses',
+                'blog_posts',
+                'course_categories',
+                'teachers',
+                'testimonials',
+                'notices',
+                'contacts',
+                'join_now_queries',
+                'blog_course',
+                'course_faq',
+            ];
+            $missingTables = array_filter($requiredTables, fn (string $table): bool => ! Schema::hasTable($table));
+            $coreTablesReady = empty($missingTables);
+            $this->record(
+                $coreTablesReady ? 'PASS' : 'FAIL',
+                'Core application schema',
+                $coreTablesReady ? 'all core workflow tables and pivots present' : 'missing tables: '.implode(', ', $missingTables),
+            );
+
+            $courseCategoryColumnsReady = Schema::hasColumns('courses', ['category', 'category_slug', 'category_id']);
+            $this->record(
+                $courseCategoryColumnsReady ? 'PASS' : 'FAIL',
+                'Course category schema',
+                $courseCategoryColumnsReady ? 'courses.category and category_slug columns present' : 'missing courses category columns',
+            );
+
             if ($courseFaqReady) {
                 $targetSlugs = array_keys(ApprovedCourseFaqDeploymentData::targetCourses());
                 $targetsFound = DB::table('courses')->whereIn('slug', $targetSlugs)->count();

@@ -11,7 +11,9 @@ use App\Services\SlugRedirectService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Tests\TestCase;
@@ -399,10 +401,33 @@ class CourseCreationReliabilityTest extends TestCase
         $this->assertEquals(0, $course->is_featured);
     }
 
-    /** Scenario L: SlugRedirectService defensive schema safety when table missing */
-    public function test_scenario_l_slug_redirect_service_schema_safety(): void
+    /** Scenario L: SlugRedirectService defensive schema safety and mutation integrity */
+    public function test_scenario_l_slug_redirect_service_schema_safety_and_mutation_integrity(): void
     {
+        // 1. Conflict check returns false when checking a non-conflicting slug
         $this->assertFalse(SlugRedirectService::hasConflict(Course::class, 'some-new-slug'));
+
+        // 2. Resolve redirect safely returns null
+        $this->assertNull(SlugRedirectService::resolveRedirect(Course::class, 'non-existent-old-slug'));
+
+        $course = Course::factory()->create([
+            'category_id' => $this->category->id,
+            'slug' => 'demo-course',
+        ]);
+
+        // 3. Drop slug_redirects table to test missing-schema defensive invariants
+        Schema::dropIfExists('slug_redirects');
+
+        // Conflict check should log warning and return false gracefully without exception
+        $this->assertFalse(SlugRedirectService::hasConflict(Course::class, 'some-new-slug'));
+
+        // Resolve redirect should return null gracefully without exception
+        $this->assertNull(SlugRedirectService::resolveRedirect(Course::class, 'non-existent-old-slug'));
+
+        // BUT administrative mutation must fail loudly with RuntimeException to prevent silent URL history loss
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("Cannot record slug redirect: required database table 'slug_redirects' is missing.");
+        SlugRedirectService::recordSlugChange($course, 'old-slug', 'new-slug');
     }
 
     /** Scenario M: Validation errors redirect back with 302, never 500 */
@@ -450,9 +475,11 @@ class CourseCreationReliabilityTest extends TestCase
         ]);
     }
 
-    /** Scenario O: Unwritable upload failure redirects with clean validation message instead of 500 */
+    /** Scenario O: Unwritable upload failure redirects with clean validation message and logs diagnostic context */
     public function test_scenario_o_upload_file_exception_converted_to_validation_error(): void
     {
+        Log::spy();
+
         $temp = tempnam(sys_get_temp_dir(), 'test');
         file_put_contents($temp, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', true));
 
@@ -483,5 +510,11 @@ class CourseCreationReliabilityTest extends TestCase
         $response->assertStatus(302);
         $response->assertSessionHasErrors('photo');
         $this->assertDatabaseMissing('courses', ['slug' => 'cybersecurity-essentials']);
+
+        Log::shouldHaveReceived('error')
+            ->withArgs(function ($message, $context) {
+                return $message === 'Asset upload failed due to filesystem error.'
+                    && ($context['field'] ?? '') === 'photo';
+            });
     }
 }
