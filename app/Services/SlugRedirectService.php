@@ -4,24 +4,28 @@ namespace App\Services;
 
 use App\Models\SlugRedirect;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 
 class SlugRedirectService
 {
     /**
      * Record a historical slug redirect when an entity's slug changes.
+     *
+     * @throws RuntimeException if the required slug_redirects table does not exist.
      */
     public static function recordSlugChange(Model $model, ?string $oldSlug, string $newSlug): void
     {
-        if (! Schema::hasTable('slug_redirects')) {
-            return;
-        }
-
         $oldSlug = trim((string) $oldSlug);
         $newSlug = trim($newSlug);
 
         if ($oldSlug === '' || $oldSlug === $newSlug) {
             return;
+        }
+
+        if (! Schema::hasTable('slug_redirects')) {
+            throw new RuntimeException("Cannot record slug redirect: required database table 'slug_redirects' is missing. Please ensure all migrations have run.");
         }
 
         $morphClass = $model->getMorphClass();
@@ -51,6 +55,11 @@ class SlugRedirectService
     public static function hasConflict(string $modelClass, string $slug, ?int $ignoreModelId = null): bool
     {
         if (! Schema::hasTable('slug_redirects')) {
+            Log::warning("SlugRedirectService::hasConflict: 'slug_redirects' table is missing from schema. Historical slug conflict check was bypassed.", [
+                'model' => $modelClass,
+                'slug' => $slug,
+            ]);
+
             return false;
         }
 
