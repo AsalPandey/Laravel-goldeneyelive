@@ -401,6 +401,7 @@ class BrandingController extends Controller
         foreach (array_merge($textKeys, $imageKeys) as $key) {
             cache()->forget("setting_{$key}");
         }
+        cache()->forget(SiteSetting::IMAGE_SIZE_LIMIT_CACHE_KEY);
 
         $this->clearSiteCache();
 

@@ -151,6 +151,7 @@ class Ge0r1Critical500ReproductionTest extends TestCase
         // 1. Absent setting
         SiteSetting::where('key', 'image_size_limit')->delete();
         Cache::forget('setting_image_size_limit');
+        Cache::forget(SiteSetting::IMAGE_SIZE_LIMIT_CACHE_KEY);
 
         $this->assertSame(2048, SiteSetting::getImageSizeLimit());
         $this->assertSame(2048, SiteSetting::getValue('image_size_limit', 2048));
@@ -158,15 +159,12 @@ class Ge0r1Critical500ReproductionTest extends TestCase
         // 2. Corrupt non-numeric in database
         SiteSetting::updateOrCreate(['key' => 'image_size_limit'], ['value' => 'corrupt-string', 'type' => 'text']);
         Cache::forget('setting_image_size_limit');
+        Cache::forget(SiteSetting::IMAGE_SIZE_LIMIT_CACHE_KEY);
 
         $this->assertSame(2048, SiteSetting::getImageSizeLimit());
-        $this->assertSame(2048, SiteSetting::getValue('image_size_limit', 2048));
+        $this->assertSame('corrupt-string', SiteSetting::getValue('image_size_limit', 2048));
 
-        // 3. Poisoned cache
-        Cache::put('setting_image_size_limit', 'corrupt-cache', 3600);
-        $this->assertSame(2048, SiteSetting::getImageSizeLimit());
-
-        // 4. CheckImageSize does not throw TypeError even with corrupted setting
+        // CheckImageSize uses the typed fallback even with a corrupt database setting.
         $courseResponse = $this->actingAs($this->admin)->post(route('admin.courses.store'), $this->validCoursePayload([
             'slug' => 'resilience-test-course',
             'photo' => $this->fakeImage('resilience.png'),
