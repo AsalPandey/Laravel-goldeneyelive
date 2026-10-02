@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\SlugRedirect;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 
 class SlugRedirectService
 {
@@ -12,6 +13,10 @@ class SlugRedirectService
      */
     public static function recordSlugChange(Model $model, ?string $oldSlug, string $newSlug): void
     {
+        if (! Schema::hasTable('slug_redirects')) {
+            return;
+        }
+
         $oldSlug = trim((string) $oldSlug);
         $newSlug = trim($newSlug);
 
@@ -45,6 +50,10 @@ class SlugRedirectService
      */
     public static function hasConflict(string $modelClass, string $slug, ?int $ignoreModelId = null): bool
     {
+        if (! Schema::hasTable('slug_redirects')) {
+            return false;
+        }
+
         $dummy = new $modelClass;
         $morphClass = $dummy->getMorphClass();
 
@@ -60,6 +69,10 @@ class SlugRedirectService
      */
     public static function resolveRedirect(string $modelClass, string $slug): ?Model
     {
+        if (! Schema::hasTable('slug_redirects')) {
+            return null;
+        }
+
         $dummy = new $modelClass;
         $morphClass = $dummy->getMorphClass();
 

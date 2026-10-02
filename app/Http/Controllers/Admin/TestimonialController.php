@@ -42,7 +42,7 @@ class TestimonialController extends Controller
     {
         $validated = $request->validated();
 
-        $validated['course_name'] = isset($validated['course_id'])
+        $validated['course_name'] = filled($validated['course_id'] ?? null)
             ? Course::findOrFail($validated['course_id'])->name
             : null;
 
@@ -81,7 +81,7 @@ class TestimonialController extends Controller
         $oldPhoto = $testimonial->photo;
         $validated = $request->validated();
 
-        if (isset($validated['course_id'])) {
+        if (filled($validated['course_id'] ?? null)) {
             $validated['course_name'] = Course::findOrFail($validated['course_id'])->name;
         } else {
             unset($validated['course_name']);

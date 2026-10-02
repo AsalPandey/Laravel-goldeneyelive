@@ -23,6 +23,16 @@ class JoinNowQuery extends Model
         'rejected' => 'Invalid / Spam (legacy)',
     ];
 
+    protected $attributes = [
+        'lastName' => '',
+        'email' => '',
+        'address' => '',
+        'queries' => '',
+        'status' => 'new',
+        'lead_score' => 0,
+        'lead_status' => 'Basic',
+    ];
+
     protected $fillable = [
         'firstName',
         'lastName',
