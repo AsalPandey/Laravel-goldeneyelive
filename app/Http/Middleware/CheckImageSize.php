@@ -6,6 +6,8 @@ use App\Models\SiteSetting;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 use RealRashid\SweetAlert\Facades\Alert;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -22,13 +24,19 @@ class CheckImageSize
             return $next($request);
         }
 
-        foreach ($files as $file) {
-            if (! $file instanceof UploadedFile || ! $file->isValid()) {
+        foreach (Arr::dot($files) as $field => $file) {
+            if (! $file instanceof UploadedFile || $file->getError() !== UPLOAD_ERR_OK) {
                 continue;
             }
 
             $realPath = $file->getPathname();
-            if ($realPath === '' || ! is_readable($realPath)) {
+            if (! is_file($realPath) || ! is_readable($realPath)) {
+                throw ValidationException::withMessages([
+                    $field => 'The uploaded file is no longer available. Please choose the file again.',
+                ]);
+            }
+
+            if (! $file->isValid()) {
                 continue;
             }
 

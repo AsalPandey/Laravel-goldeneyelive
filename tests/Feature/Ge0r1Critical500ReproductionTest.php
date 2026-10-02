@@ -23,6 +23,9 @@ class Ge0r1Critical500ReproductionTest extends TestCase
     /** @var array<int, string> */
     private array $existingCourseImages = [];
 
+    /** @var array<int, string> */
+    private array $temporaryUploads = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -51,6 +54,11 @@ class Ge0r1Critical500ReproductionTest extends TestCase
                 @unlink($file);
             }
         }
+        foreach ($this->temporaryUploads as $path) {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
 
         parent::tearDown();
     }
@@ -62,7 +70,11 @@ class Ge0r1Critical500ReproductionTest extends TestCase
             $content .= str_repeat("\0", $bytes - strlen($content));
         }
 
-        return UploadedFile::fake()->createWithContent($name, $content);
+        $path = tempnam(sys_get_temp_dir(), 'ge0r1_upload_');
+        file_put_contents($path, $content);
+        $this->temporaryUploads[] = $path;
+
+        return new UploadedFile($path, $name, 'image/png', UPLOAD_ERR_OK, true);
     }
 
     private function validCoursePayload(array $overrides = []): array
@@ -103,6 +115,7 @@ class Ge0r1Critical500ReproductionTest extends TestCase
         $courseResponse->assertSessionHasNoErrors();
         $courseResponse->assertRedirect(route('admin.courses.index'));
         $this->assertDatabaseHas('courses', ['slug' => 'laravel-mastery']);
+        $this->assertFileExists(public_path(Course::where('slug', 'laravel-mastery')->value('photo')));
     }
 
     public function test_ge01_admin_updates_valid_integer_upload_limit(): void
@@ -161,6 +174,7 @@ class Ge0r1Critical500ReproductionTest extends TestCase
 
         $courseResponse->assertSessionHasNoErrors();
         $courseResponse->assertRedirect(route('admin.courses.index'));
+        $this->assertFileExists(public_path(Course::where('slug', 'resilience-test-course')->value('photo')));
     }
 
     // --- GE-02 TESTS ---
@@ -171,6 +185,9 @@ class Ge0r1Critical500ReproductionTest extends TestCase
             UPLOAD_ERR_INI_SIZE,
             UPLOAD_ERR_FORM_SIZE,
             UPLOAD_ERR_PARTIAL,
+            UPLOAD_ERR_NO_TMP_DIR,
+            UPLOAD_ERR_CANT_WRITE,
+            UPLOAD_ERR_EXTENSION,
         ];
 
         foreach ($errorCodes as $errorCode) {
@@ -189,30 +206,37 @@ class Ge0r1Critical500ReproductionTest extends TestCase
 
             $response->assertSessionHasErrors(['photo']);
             $this->assertDatabaseMissing('courses', ['slug' => 'error-course-'.$errorCode]);
+            $this->assertSame($this->existingCourseImages, glob(public_path('site/img/courses/*.*')) ?: []);
         }
     }
 
     public function test_ge02_unreadable_temporary_upload_handled_safely(): void
     {
         $tempPath = tempnam(sys_get_temp_dir(), 'test_upload_');
-        file_put_contents($tempPath, 'dummy-content');
+        file_put_contents($tempPath, file_get_contents($this->fakeImage('temporary.png')->getPathname()));
 
         $missingTempFile = new UploadedFile(
             $tempPath,
             'missing-temp.png',
             'image/png',
             UPLOAD_ERR_OK,
-            false
+            true
         );
+
+        $this->assertTrue($missingTempFile->isValid());
+        $this->assertSame('image/png', $missingTempFile->getMimeType());
 
         // Delete the temporary file so it is no longer readable
         @unlink($tempPath);
+        $this->assertTrue($missingTempFile->isValid());
 
         $response = $this->actingAs($this->admin)->post(route('admin.courses.store'), $this->validCoursePayload([
             'photo' => $missingTempFile,
         ]));
 
         $response->assertSessionHasErrors(['photo']);
+        $this->assertDatabaseMissing('courses', ['slug' => 'laravel-mastery']);
+        $this->assertSame($this->existingCourseImages, glob(public_path('site/img/courses/*.*')) ?: []);
     }
 
     public function test_ge02_valid_upload_remains_accepted(): void
@@ -226,6 +250,7 @@ class Ge0r1Critical500ReproductionTest extends TestCase
         $response->assertSessionHasNoErrors();
         $response->assertRedirect(route('admin.courses.index'));
         $this->assertDatabaseHas('courses', ['slug' => 'laravel-mastery']);
+        $this->assertFileExists(public_path(Course::where('slug', 'laravel-mastery')->value('photo')));
     }
 
     // --- GE-03 TESTS ---
@@ -255,6 +280,7 @@ class Ge0r1Critical500ReproductionTest extends TestCase
         ]));
 
         $response->assertSessionHasErrors(['photo']);
+        $this->assertSame($this->existingCourseImages, glob(public_path('site/img/courses/*.*')) ?: []);
     }
 
     public function test_ge03_contact_phone_array_fails_gracefully(): void
