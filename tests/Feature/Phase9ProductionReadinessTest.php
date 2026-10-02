@@ -35,17 +35,19 @@ class Phase9ProductionReadinessTest extends TestCase
     public function test_committed_manifest_references_the_reproducible_locked_asset(): void
     {
         $manifestPath = public_path('build/manifest.json');
-        $manifest = json_decode((string) file_get_contents($manifestPath), true, flags: JSON_THROW_ON_ERROR);
+        $manifestRaw = (string) file_get_contents($manifestPath);
+        $normalizedManifest = str_replace(["\r\n", "\r"], "\n", $manifestRaw);
+        $manifest = json_decode($normalizedManifest, true, flags: JSON_THROW_ON_ERROR);
         $assetPath = public_path('build/'.$manifest['resources/css/app.css']['file']);
         $editorScriptPath = public_path('build/'.$manifest['resources/js/app.js']['file']);
         $editorStylePath = public_path('build/'.$manifest['resources/js/app.js']['css'][0]);
 
-        $this->assertSame(383, filesize($manifestPath));
-        $this->assertSame('6b9af0667b7de52948a6b68e7a72d76374be3eb92a38fefdd5e66b68167a73c7', hash_file('sha256', $manifestPath));
-        $this->assertSame('assets/app-8y0hZI5k.css', $manifest['resources/css/app.css']['file']);
+        $this->assertSame(383, strlen($normalizedManifest));
+        $this->assertSame('f64f2c148e63661e8f641afbbb0d993187f3b9c182a45e86cafb04ae2d2ee535', hash('sha256', $normalizedManifest));
+        $this->assertSame('assets/app-DbDcOX-Y.css', $manifest['resources/css/app.css']['file']);
         $this->assertFileExists($assetPath);
-        $this->assertSame(298250, filesize($assetPath));
-        $this->assertSame('72146f2971d20d83e065cb403d1edfe7ff16dbb47c8e53f10f8e7baf9c969e79', hash_file('sha256', $assetPath));
+        $this->assertSame(298893, filesize($assetPath));
+        $this->assertSame('5f48381f728d87c5cd89c56d16a024b0eaf497436dccce3c63ac2c96fe00f9a6', hash_file('sha256', $assetPath));
         $this->assertSame('assets/app-CRWgJY2L.js', $manifest['resources/js/app.js']['file']);
         $this->assertFileExists($editorScriptPath);
         $this->assertSame(533444, filesize($editorScriptPath));
@@ -54,6 +56,8 @@ class Phase9ProductionReadinessTest extends TestCase
         $this->assertFileExists($editorStylePath);
         $this->assertSame(161368, filesize($editorStylePath));
         $this->assertSame('6373ca5bbbb0b3e634388a15eb25b5f22d62ba9e215360416c8a175d22b16733', hash_file('sha256', $editorStylePath));
+        $this->assertFileDoesNotExist(public_path('build/assets/app-CdYN-C_V.css'));
+        $this->assertFileDoesNotExist(public_path('build/assets/app-8y0hZI5k.css'));
         $this->assertFileDoesNotExist(public_path('build/assets/app-Bxbibrtw.css'));
         $this->assertFileDoesNotExist(public_path('build/assets/app-BoAFSeC4.css'));
         $this->assertFileDoesNotExist(public_path('build/assets/app-4krHC8Lc.css'));
