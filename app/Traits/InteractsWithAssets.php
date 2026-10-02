@@ -11,6 +11,7 @@ use App\Models\SiteSetting;
 use App\Models\Teacher;
 use App\Models\Testimonial;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
@@ -83,14 +84,22 @@ trait InteractsWithAssets
         }
 
         $path = public_path($directory);
-        if (! File::isDirectory($path)) {
-            File::makeDirectory($path, 0755, true, true);
-        }
 
         try {
+            if (! File::isDirectory($path)) {
+                File::makeDirectory($path, 0755, true, true);
+            }
+
             $safeName = time().'_'.Str::random(5).'.'.$file->extension();
             $file->move($path, $safeName);
-        } catch (FileException $e) {
+        } catch (FileException|\Throwable $e) {
+            Log::error('Asset upload failed due to filesystem error.', [
+                'directory' => $directory,
+                'field' => $fieldName ?? 'photo',
+                'exception' => $e::class,
+                'message' => $e->getMessage(),
+            ]);
+
             throw ValidationException::withMessages([
                 $fieldName ?? 'photo' => 'Unable to save the uploaded image to the server disk. Please check directory permissions or select an image from the Media Vault.',
             ]);
