@@ -19,16 +19,16 @@ class CourseRequest extends CMSRequest
             $this->mergeIfMissing(['status' => 'inactive']);
         }
 
-        if ($this->has('slug')) {
+        if ($this->has('slug') && is_string($this->input('slug'))) {
             $this->merge([
-                'slug' => Str::slug((string) $this->input('slug')),
+                'slug' => Str::slug($this->input('slug')),
             ]);
         }
     }
 
     public function rules(): array
     {
-        $imageLimit = SiteSetting::getValue('image_size_limit', 2048);
+        $imageLimit = SiteSetting::getImageSizeLimit();
         $courseId = $this->route('course');
 
         if (is_object($courseId) && method_exists($courseId, 'getKey')) {
@@ -49,13 +49,16 @@ class CourseRequest extends CMSRequest
                 'alpha_dash:ascii',
                 Rule::unique('courses', 'slug')->ignore($courseId),
                 function (string $attribute, mixed $value, \Closure $fail) use ($courseId): void {
-                    $slug = (string) $value;
+                    if (! is_string($value)) {
+                        return;
+                    }
+                    $slug = $value;
                     if (SlugRedirectService::hasConflict(Course::class, $slug, $courseId ? (int) $courseId : null)) {
                         $fail('This URL slug has already been used by another course.');
                     }
                 },
             ],
-            'category_id' => ['required', 'exists:course_categories,id'],
+            'category_id' => ['required', 'integer', 'exists:course_categories,id'],
             'price' => ['required', 'string', 'max:255'],
             'duration' => ['required', 'string', 'max:255'],
             'instructor' => [

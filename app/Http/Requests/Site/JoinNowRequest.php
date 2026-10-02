@@ -48,18 +48,30 @@ class JoinNowRequest extends FormRequest
             ]);
         }
 
-        $course = $this->input('course')
+        $rawCourse = $this->input('course')
             ?: $this->input('preferred_course')
             ?: $this->input('selected_course')
             ?: 'undecided';
 
-        $this->merge([
+        $course = is_string($rawCourse) ? $rawCourse : 'undecided';
+
+        $updates = [
             'course' => $course,
             'selected_course' => $course,
-            'email' => trim((string) $this->input('email')),
-            'phone' => NepalPhone::normalize($this->input('phone')),
-            'help_topic' => $this->input('help_topic') ?: 'Choosing a course',
-        ]);
+        ];
+
+        if ($this->has('email') && is_string($this->input('email'))) {
+            $updates['email'] = trim($this->input('email'));
+        }
+
+        if ($this->has('phone') && (is_string($this->input('phone')) || is_numeric($this->input('phone')))) {
+            $updates['phone'] = NepalPhone::normalize($this->input('phone'));
+        }
+
+        $helpTopic = $this->input('help_topic');
+        $updates['help_topic'] = (is_string($helpTopic) && filled($helpTopic)) ? $helpTopic : 'Choosing a course';
+
+        $this->merge($updates);
     }
 
     public function rules(): array
@@ -75,7 +87,7 @@ class JoinNowRequest extends FormRequest
                 'max:10',
                 'regex:'.NepalPhone::CANONICAL_REGEX,
                 function (string $attribute, mixed $value, Closure $fail): void {
-                    if (! NepalPhone::isPlausible((string) $value)) {
+                    if (! is_string($value) || ! NepalPhone::isPlausible($value)) {
                         $fail('Please enter a real phone or WhatsApp number so our team can contact you.');
                     }
                 },

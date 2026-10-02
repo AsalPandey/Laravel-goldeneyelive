@@ -13,9 +13,9 @@ class CategoryRequest extends CMSRequest
     {
         parent::prepareForValidation();
 
-        if ($this->has('slug')) {
+        if ($this->has('slug') && is_string($this->input('slug'))) {
             $this->merge([
-                'slug' => Str::slug((string) $this->input('slug')),
+                'slug' => Str::slug($this->input('slug')),
             ]);
         }
 
@@ -28,7 +28,7 @@ class CategoryRequest extends CMSRequest
 
     public function rules(): array
     {
-        $imageLimit = SiteSetting::getValue('image_size_limit', 2048);
+        $imageLimit = SiteSetting::getImageSizeLimit();
         $categoryId = $this->route('category');
 
         if (is_object($categoryId) && method_exists($categoryId, 'getKey')) {

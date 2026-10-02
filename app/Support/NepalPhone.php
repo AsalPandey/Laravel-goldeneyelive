@@ -10,6 +10,10 @@ class NepalPhone
 
     public static function normalize(mixed $phone): string
     {
+        if (! is_string($phone) && ! is_numeric($phone)) {
+            return '';
+        }
+
         $value = trim((string) $phone);
 
         if ($value === '' || preg_match('/^\+?[0-9() .-]+$/', $value) !== 1) {
@@ -29,13 +33,19 @@ class NepalPhone
         return $digits;
     }
 
-    public static function isPlausible(string $phone): bool
+    public static function isPlausible(mixed $phone): bool
     {
-        if (preg_match(self::CANONICAL_REGEX, $phone) !== 1) {
+        if (! is_string($phone) && ! is_numeric($phone)) {
             return false;
         }
 
-        return preg_match('/^(\d)\1+$/', $phone) !== 1
-            && ! in_array($phone, ['9800000000', '9812345678', '1234567890', '0123456789'], true);
+        $phoneStr = (string) $phone;
+
+        if (preg_match(self::CANONICAL_REGEX, $phoneStr) !== 1) {
+            return false;
+        }
+
+        return preg_match('/^(\d)\1+$/', $phoneStr) !== 1
+            && ! in_array($phoneStr, ['9800000000', '9812345678', '1234567890', '0123456789'], true);
     }
 }

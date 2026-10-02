@@ -18,9 +18,11 @@ class ContactRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge([
-            'phone' => NepalPhone::normalize($this->input('phone')),
-        ]);
+        if ($this->has('phone') && (is_string($this->input('phone')) || is_numeric($this->input('phone')))) {
+            $this->merge([
+                'phone' => NepalPhone::normalize($this->input('phone')),
+            ]);
+        }
     }
 
     public function rules(): array
@@ -33,7 +35,7 @@ class ContactRequest extends FormRequest
                 'max:10',
                 'regex:'.NepalPhone::CANONICAL_REGEX,
                 function (string $attribute, mixed $value, Closure $fail): void {
-                    if (! NepalPhone::isPlausible((string) $value)) {
+                    if (! is_string($value) || ! NepalPhone::isPlausible($value)) {
                         $fail('Please enter a real phone or WhatsApp number so our team can contact you.');
                     }
                 },

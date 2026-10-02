@@ -20,15 +20,17 @@ class NewsletterRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge([
-            'email' => mb_strtolower(trim((string) $this->input('email'))),
-        ]);
+        if ($this->has('email') && is_string($this->input('email'))) {
+            $this->merge([
+                'email' => mb_strtolower(trim($this->input('email'))),
+            ]);
+        }
     }
 
     public function rules(): array
     {
         $rules = [
-            'email' => ['required', 'email', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255'],
         ];
 
         if (Recaptcha::challengeRequired()) {

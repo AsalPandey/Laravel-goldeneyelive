@@ -28,8 +28,13 @@ class CoursesController extends Controller
      */
     public function coursesAll(Request $request): View
     {
-        $search = trim((string) $request->query('search'));
-        $categorySlug = $request->query('category');
+        $searchQuery = $request->query('search');
+        $search = is_string($searchQuery) ? trim($searchQuery) : '';
+
+        $categoryQuery = $request->query('category');
+        $categorySlug = is_string($categoryQuery) && trim($categoryQuery) !== ''
+            ? trim($categoryQuery)
+            : null;
 
         $categories = CourseCategory::publiclyVisible()
             ->withCount(['courses' => function ($query) {

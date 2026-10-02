@@ -14,8 +14,8 @@ class BlogRequest extends CMSRequest
     {
         parent::prepareForValidation();
 
-        if ($this->has('slug')) {
-            $slug = trim((string) $this->input('slug'));
+        if ($this->has('slug') && is_string($this->input('slug'))) {
+            $slug = trim($this->input('slug'));
             $this->merge([
                 'slug' => $slug === '' ? null : $slug,
             ]);
@@ -24,7 +24,7 @@ class BlogRequest extends CMSRequest
 
     public function rules(): array
     {
-        $imageLimit = SiteSetting::getValue('image_size_limit', 2048);
+        $imageLimit = SiteSetting::getImageSizeLimit();
         $blogId = $this->route('blog');
 
         if (is_object($blogId) && method_exists($blogId, 'getKey')) {
