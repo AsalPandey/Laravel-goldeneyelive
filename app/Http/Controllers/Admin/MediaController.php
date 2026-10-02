@@ -21,12 +21,19 @@ class MediaController extends Controller
 
         if (File::isDirectory($path)) {
             foreach (File::allFiles($path) as $file) {
-                $relativePath = str_replace(public_path().DIRECTORY_SEPARATOR, '', $file->getRealPath());
+                try {
+                    $realPath = $file->getRealPath() ?: $file->getPathname();
+                    $size = $file->getSize();
+                } catch (\Throwable) {
+                    continue;
+                }
+
+                $relativePath = str_replace(public_path().DIRECTORY_SEPARATOR, '', $realPath);
 
                 $images[] = [
                     'name' => $file->getFilename(),
                     'path' => str_replace('\\', '/', $relativePath),
-                    'size' => number_format($file->getSize() / 1024, 2).' KB',
+                    'size' => number_format($size / 1024, 2).' KB',
                 ];
             }
         }
