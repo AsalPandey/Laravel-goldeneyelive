@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\Course;
 use App\Models\SiteSetting;
 use App\Rules\PublicMediaPath;
+use App\Services\SlugRedirectService;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -46,6 +48,12 @@ class CourseRequest extends CMSRequest
                 'max:255',
                 'alpha_dash:ascii',
                 Rule::unique('courses', 'slug')->ignore($courseId),
+                function (string $attribute, mixed $value, \Closure $fail) use ($courseId): void {
+                    $slug = (string) $value;
+                    if (SlugRedirectService::hasConflict(Course::class, $slug, $courseId ? (int) $courseId : null)) {
+                        $fail('This URL slug has already been used by another course.');
+                    }
+                },
             ],
             'category_id' => ['required', 'exists:course_categories,id'],
             'price' => ['required', 'string', 'max:255'],

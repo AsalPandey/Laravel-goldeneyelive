@@ -10,6 +10,7 @@ use App\Models\FAQ;
 use App\Models\JoinNowQuery;
 use App\Models\Teacher;
 use App\Models\Testimonial;
+use App\Services\SlugRedirectService;
 use App\Traits\InteractsWithAssets;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -150,6 +151,7 @@ class CourseController extends Controller
 
         $oldCourseName = $course->name;
         $oldPhoto = $course->photo;
+        $oldSlug = $course->slug;
         $validated['photo'] = $this->handleAssetUpload($request, 'photo', 'site/img/courses', $oldPhoto);
         unset($validated['photo_path']);
 
@@ -157,8 +159,11 @@ class CourseController extends Controller
         $newPhotoUploaded = $request->hasFile('photo') && $photoChanged;
 
         try {
-            DB::transaction(function () use ($course, $validated, $faqIds, $oldPhoto, $photoChanged, $oldCourseName) {
+            DB::transaction(function () use ($course, $validated, $faqIds, $oldPhoto, $photoChanged, $oldCourseName, $oldSlug) {
                 $course->update($validated);
+                if ($oldSlug !== $course->slug) {
+                    SlugRedirectService::recordSlugChange($course, $oldSlug, $course->slug);
+                }
                 $course->faqs()->sync($faqIds);
 
                 JoinNowQuery::where('course_id', $course->id)->update([

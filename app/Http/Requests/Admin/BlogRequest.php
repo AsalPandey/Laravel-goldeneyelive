@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\BlogPost;
 use App\Models\SiteSetting;
 use App\Rules\PublicMediaPath;
+use App\Services\SlugRedirectService;
 use Illuminate\Validation\Rule;
 
 class BlogRequest extends CMSRequest
@@ -35,7 +37,18 @@ class BlogRequest extends CMSRequest
             'meta_keywords' => ['nullable', 'string', 'max:500'],
             'aeo_summary' => ['nullable', 'string', 'max:300'],
             'title' => ['required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255', 'alpha_dash:ascii'],
+            'slug' => [
+                'nullable',
+                'string',
+                'max:255',
+                'alpha_dash:ascii',
+                function (string $attribute, mixed $value, \Closure $fail) use ($blogId): void {
+                    $slug = (string) $value;
+                    if (filled($slug) && SlugRedirectService::hasConflict(BlogPost::class, $slug, $blogId ? (int) $blogId : null)) {
+                        $fail('This URL slug has already been used by another article.');
+                    }
+                },
+            ],
             'author' => ['nullable', 'string', 'max:255'],
             'category' => ['nullable', 'string', 'max:255'],
             'content' => ['required', 'string'],

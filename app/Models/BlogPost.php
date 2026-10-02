@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\HasSlugRedirects;
 use App\Traits\HasUniqueSlug;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class BlogPost extends Model
 {
-    use HasFactory, HasUniqueSlug;
+    use HasFactory, HasSlugRedirects, HasUniqueSlug;
 
     protected $fillable = ['title', 'slug', 'content', 'image', 'author', 'category', 'status', 'published_at', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary', 'schema_markup'];
 

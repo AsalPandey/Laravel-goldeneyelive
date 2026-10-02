@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\HasSlugRedirects;
 use App\Traits\HasUniqueSlug;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Course extends Model
 {
-    use HasFactory, HasUniqueSlug;
+    use HasFactory, HasSlugRedirects, HasUniqueSlug;
 
     protected $fillable = [
         'name', 'badge_text', 'slug', 'category', 'category_slug', 'category_id', 'price', 'duration',

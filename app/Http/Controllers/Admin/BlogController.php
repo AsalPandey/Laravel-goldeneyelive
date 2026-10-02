@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\BlogRequest;
 use App\Models\BlogPost;
 use App\Models\Course;
+use App\Services\SlugRedirectService;
 use App\Support\CmsDateTime;
 use App\Traits\InteractsWithAssets;
 use Illuminate\Http\Request;
@@ -127,6 +128,7 @@ class BlogController extends Controller
     {
         $post = BlogPost::findOrFail($id);
         $oldImage = $post->image;
+        $oldSlug = $post->slug;
 
         $validated = $request->validated();
         $courseIds = $validated['courses'] ?? [];
@@ -157,8 +159,11 @@ class BlogController extends Controller
         $newImageUploaded = $request->hasFile('image') && $newImage !== $oldImage;
 
         try {
-            DB::transaction(function () use ($post, $validated, $courseIds, $oldImage, $newImage): void {
+            DB::transaction(function () use ($post, $validated, $courseIds, $oldImage, $newImage, $oldSlug): void {
                 $post->update($validated);
+                if ($oldSlug !== $post->slug) {
+                    SlugRedirectService::recordSlugChange($post, $oldSlug, $post->slug);
+                }
                 $post->courses()->sync($courseIds);
 
                 DB::afterCommit(function () use ($oldImage, $newImage): void {

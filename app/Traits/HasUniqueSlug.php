@@ -2,6 +2,8 @@
 
 namespace App\Traits;
 
+use App\Models\SlugRedirect;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 trait HasUniqueSlug
@@ -22,13 +24,24 @@ trait HasUniqueSlug
             ->pluck('slug')
             ->toArray();
 
-        if (empty($existingSlugs) || ! in_array($slug, $existingSlugs)) {
+        $historicalSlugs = [];
+        if (Schema::hasTable('slug_redirects')) {
+            $historicalSlugs = SlugRedirect::where('redirectable_type', $this->getMorphClass())
+                ->where('old_slug', 'like', $slug.'%')
+                ->when($id, fn ($query) => $query->where('redirectable_id', '!=', $id))
+                ->pluck('old_slug')
+                ->toArray();
+        }
+
+        $allTaken = array_values(array_unique(array_merge($existingSlugs, $historicalSlugs)));
+
+        if (empty($allTaken) || ! in_array($slug, $allTaken, true)) {
             return $slug;
         }
 
         // Extract suffixes and find the next available number
         $max = 0;
-        foreach ($existingSlugs as $existing) {
+        foreach ($allTaken as $existing) {
             if ($existing === $slug) {
                 continue;
             }

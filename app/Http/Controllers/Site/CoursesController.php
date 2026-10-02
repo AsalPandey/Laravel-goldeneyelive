@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\CourseCategory;
 use App\Models\Testimonial;
+use App\Services\SlugRedirectService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -83,14 +84,33 @@ class CoursesController extends Controller
     /**
      * Course details
      */
-    public function coursesDetail(string $slug): View
+    public function coursesDetail(Request $request, string $slug): View|RedirectResponse
     {
         $course = Course::publiclyVisible()
             ->with('courseCategory')
             ->where('slug', $slug)
-            ->firstOrFail();
+            ->first();
 
-        return view('site.courses.course-detail', $this->courseDetailViewData($course));
+        if ($course) {
+            return view('site.courses.course-detail', $this->courseDetailViewData($course));
+        }
+
+        // If another course currently owns this slug but is inactive/hidden, do not redirect
+        if (Course::where('slug', $slug)->exists()) {
+            abort(404);
+        }
+
+        $targetCourse = SlugRedirectService::resolveRedirect(Course::class, $slug);
+
+        if ($targetCourse instanceof Course && Course::publiclyVisible()->whereKey($targetCourse->id)->exists()) {
+            $targetUrl = route('courses-detail', ['slug' => $targetCourse->slug]);
+            $queryString = $request->getQueryString();
+            $redirectUrl = $queryString ? $targetUrl.'?'.$queryString : $targetUrl;
+
+            return redirect()->to($redirectUrl, 301);
+        }
+
+        abort(404);
     }
 
     public function preview(Course $course): Response
