@@ -37,28 +37,33 @@ class JoinNowRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $fullName = trim((string) $this->input('full_name'));
+        $fullName = $this->input('full_name');
 
-        if ($fullName !== '' && ! $this->filled('firstName')) {
+        if (is_string($fullName) && trim($fullName) !== '' && $this->allowsDefault($this->input('firstName'))) {
+            $fullName = trim($fullName);
             $parts = preg_split('/\s+/', $fullName, 2);
 
-            $this->merge([
-                'firstName' => $parts[0] ?? $fullName,
-                'lastName' => $parts[1] ?? '',
-            ]);
+            $names = ['firstName' => $parts[0] ?? $fullName];
+            if ($this->input('lastName') === null || is_string($this->input('lastName'))) {
+                $names['lastName'] = $parts[1] ?? '';
+            }
+            $this->merge($names);
         }
 
-        $rawCourse = $this->input('course')
-            ?: $this->input('preferred_course')
-            ?: $this->input('selected_course')
-            ?: 'undecided';
-
-        $course = is_string($rawCourse) ? $rawCourse : 'undecided';
+        $course = 'undecided';
+        foreach (['course', 'preferred_course', 'selected_course'] as $field) {
+            if (! $this->allowsDefault($this->input($field))) {
+                $course = $this->input($field);
+                break;
+            }
+        }
 
         $updates = [
             'course' => $course,
-            'selected_course' => $course,
         ];
+        if ($this->input('selected_course') === null || is_string($this->input('selected_course'))) {
+            $updates['selected_course'] = $course;
+        }
 
         if ($this->has('email') && is_string($this->input('email'))) {
             $updates['email'] = trim($this->input('email'));
@@ -69,9 +74,14 @@ class JoinNowRequest extends FormRequest
         }
 
         $helpTopic = $this->input('help_topic');
-        $updates['help_topic'] = (is_string($helpTopic) && filled($helpTopic)) ? $helpTopic : 'Choosing a course';
+        $updates['help_topic'] = $this->allowsDefault($helpTopic) ? 'Choosing a course' : $helpTopic;
 
         $this->merge($updates);
+    }
+
+    private function allowsDefault(mixed $value): bool
+    {
+        return $value === null || (is_string($value) && trim($value) === '');
     }
 
     public function rules(): array
@@ -93,7 +103,7 @@ class JoinNowRequest extends FormRequest
                 },
             ],
             'course' => ['required', 'string', function (string $attribute, mixed $value, Closure $fail): void {
-                if ($value === 'undecided') {
+                if (! is_string($value) || $value === 'undecided') {
                     return;
                 }
 
