@@ -24,10 +24,6 @@ class JoinNowQuery extends Model
     ];
 
     protected $attributes = [
-        'lastName' => '',
-        'email' => '',
-        'address' => '',
-        'queries' => '',
         'status' => 'new',
         'lead_score' => 0,
         'lead_status' => 'Basic',

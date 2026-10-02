@@ -115,9 +115,9 @@ class PublicSubmissionTest extends TestCase
         $this->assertDatabaseHas(JoinNowQuery::class, [
             'firstName' => 'Asha',
             'lastName' => 'Sharma',
-            'email' => '',
+            'email' => null,
             'phone' => '9823456780',
-            'address' => '',
+            'address' => null,
             'course_id' => null,
             'course_slug' => null,
             'course' => 'Need help choosing a program',

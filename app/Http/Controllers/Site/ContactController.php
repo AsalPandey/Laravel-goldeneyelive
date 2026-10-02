@@ -159,11 +159,11 @@ class ContactController extends Controller
 
         $submissionData = [
             ...$validated,
-            'email' => $validated['email'] ?? '',
-            'lastName' => $validated['lastName'] ?? '',
-            'address' => $validated['address'] ?? '',
+            'email' => filled($validated['email'] ?? null) ? $validated['email'] : null,
+            'lastName' => filled($validated['lastName'] ?? null) ? $validated['lastName'] : null,
+            'address' => filled($validated['address'] ?? null) ? $validated['address'] : null,
             'contactMethod' => $validated['contactMethod'] ?? 'Phone Call',
-            'queries' => $message,
+            'queries' => $message !== '' ? $message : null,
             ...$trackingContext,
             'course_id' => $course?->id,
             'course_slug' => $course?->slug,
