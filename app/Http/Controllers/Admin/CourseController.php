@@ -12,12 +12,22 @@ use App\Models\Teacher;
 use App\Models\Testimonial;
 use App\Services\SlugRedirectService;
 use App\Traits\InteractsWithAssets;
+use Illuminate\Cache\DatabaseStore;
+use Illuminate\Cache\Events\ForgettingKey;
+use Illuminate\Cache\Events\KeyForgetFailed;
+use Illuminate\Cache\Events\KeyForgotten;
+use Illuminate\Cache\FileStore;
+use Illuminate\Cache\MemcachedStore;
+use Illuminate\Cache\RedisStore;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use PDOException;
+use Predis\Connection\ConnectionException;
 use RealRashid\SweetAlert\Facades\Alert;
-use RuntimeException;
+use Throwable;
 
 class CourseController extends Controller
 {
@@ -89,17 +99,10 @@ class CourseController extends Controller
 
         $uploadedPhoto = $request->hasFile('photo') ? $validated['photo'] : null;
 
-        try {
-            DB::transaction(function () use ($validated, $faqIds) {
-                $course = Course::create($validated);
-                $course->faqs()->sync($faqIds);
-            });
-        } catch (\Throwable $e) {
-            if ($uploadedPhoto && $uploadedPhoto !== 'site/img/carousel-1.png') {
-                $this->secureAssetDeletion($uploadedPhoto);
-            }
-            throw $e;
-        }
+        $this->persistWithUploadedAssets(function () use ($validated, $faqIds) {
+            $course = Course::create($validated);
+            $course->faqs()->sync($faqIds);
+        }, [$uploadedPhoto]);
 
         DB::afterCommit(fn () => $this->clearSiteCache());
 
@@ -160,32 +163,25 @@ class CourseController extends Controller
         $photoChanged = $validated['photo'] !== $oldPhoto;
         $newPhotoUploaded = $request->hasFile('photo') && $photoChanged;
 
-        try {
-            DB::transaction(function () use ($course, $validated, $faqIds, $oldCourseName, $oldSlug) {
-                $course->update($validated);
-                if ($oldSlug !== $course->slug) {
-                    SlugRedirectService::recordSlugChange($course, $oldSlug, $course->slug);
-                }
-                $course->faqs()->sync($faqIds);
-
-                JoinNowQuery::where('course_id', $course->id)->update([
-                    'course' => $course->name,
-                    'course_slug' => $course->slug,
-                ]);
-
-                if ($oldCourseName !== $course->name) {
-                    Testimonial::where('course_id', $course->id)
-                        ->update([
-                            'course_name' => $course->name,
-                        ]);
-                }
-            });
-        } catch (\Throwable $e) {
-            if ($newPhotoUploaded && isset($validated['photo']) && $validated['photo'] !== $oldPhoto) {
-                $this->secureAssetDeletion($validated['photo']);
+        $this->persistWithUploadedAssets(function () use ($course, $validated, $faqIds, $oldCourseName, $oldSlug) {
+            $course->update($validated);
+            if ($oldSlug !== $course->slug) {
+                SlugRedirectService::recordSlugChange($course, $oldSlug, $course->slug);
             }
-            throw $e;
-        }
+            $course->faqs()->sync($faqIds);
+
+            JoinNowQuery::where('course_id', $course->id)->update([
+                'course' => $course->name,
+                'course_slug' => $course->slug,
+            ]);
+
+            if ($oldCourseName !== $course->name) {
+                Testimonial::where('course_id', $course->id)
+                    ->update([
+                        'course_name' => $course->name,
+                    ]);
+            }
+        }, $newPhotoUploaded ? [$validated['photo']] : []);
 
         DB::afterCommit(function () use ($oldPhoto, $photoChanged, $course): void {
             if ($photoChanged) {
@@ -249,15 +245,42 @@ class CourseController extends Controller
      */
     protected function forgetSiteCacheKey(string $key): void
     {
+        $repository = cache()->store();
+        $store = $repository->getStore();
+        $events = $repository->getEventDispatcher();
+        $events?->dispatch(new ForgettingKey($repository->getName(), $key));
         try {
-            parent::forgetSiteCacheKey($key);
-        } catch (RuntimeException $exception) {
-            Log::warning('Course change persisted, but public cache invalidation failed.', [
-                'key' => $key,
-                'route' => request()->route()?->getName(),
-                'exception' => $exception::class,
-                'message' => $exception->getMessage(),
-            ]);
+            $forgotten = $store->forget($key);
+            $failed = ! $forgotten && $store instanceof FileStore
+                && $store->getFilesystem()->exists($store->path($key));
+            if (! $forgotten && $store instanceof MemcachedStore) {
+                $failed = $store->getMemcached()->getResultCode() !== \Memcached::RES_NOTFOUND;
+            }
+        } catch (Throwable $exception) {
+            $operational = ($store instanceof DatabaseStore && $exception instanceof PDOException && ! $exception instanceof QueryException)
+                || ($store instanceof DatabaseStore && $exception instanceof QueryException && $exception->getPrevious() instanceof PDOException)
+                || ($store instanceof RedisStore && ($exception instanceof \RedisException || $exception instanceof \RedisClusterException || $exception instanceof ConnectionException));
+            if (! $operational) {
+                throw $exception;
+            }
+            $this->logCacheInvalidationFailure($key, $exception);
+
+            return;
         }
+        $events?->dispatch($forgotten
+            ? new KeyForgotten($repository->getName(), $key)
+            : new KeyForgetFailed($repository->getName(), $key));
+        if ($failed) {
+            $this->logCacheInvalidationFailure($key);
+        }
+    }
+
+    private function logCacheInvalidationFailure(string $key, ?Throwable $exception = null): void
+    {
+        Log::warning('Course change persisted, but public cache invalidation failed.', [
+            'key' => $key, 'route' => request()->route()?->getName(),
+            'exception' => $exception ? $exception::class : null,
+            'message' => $exception?->getMessage(), 'result' => false,
+        ]);
     }
 }

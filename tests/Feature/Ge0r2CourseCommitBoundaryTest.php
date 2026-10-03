@@ -7,7 +7,7 @@ use App\Models\CourseCategory;
 use App\Models\FAQ;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
-use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\DatabaseStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use LogicException;
-use RuntimeException;
+use PDOException;
 use Tests\TestCase;
 
 class Ge0r2CourseCommitBoundaryTest extends TestCase
@@ -95,8 +95,8 @@ class Ge0r2CourseCommitBoundaryTest extends TestCase
         $this->assertStringContainsString('Course created successfully.', session('alert.config'));
         Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $message === 'Course change persisted, but public cache invalidation failed.'
             && $context['key'] === 'homepage_data'
-            && $context['exception'] === RuntimeException::class
-            && $context['message'] === 'Injected cache forget failure'
+            && $context['exception'] === QueryException::class
+            && str_contains($context['message'], 'Injected cache forget failure')
         );
         $this->assertNull(cache()->get('site_used_assets'));
     }
@@ -179,15 +179,15 @@ class Ge0r2CourseCommitBoundaryTest extends TestCase
         Log::shouldHaveReceived('warning');
     }
 
-    private function failingCache(?\Exception $failure = null): ArrayStore
+    private function failingCache(?\Exception $failure = null): DatabaseStore
     {
-        $store = new class($failure ?? new RuntimeException('Injected cache forget failure')) extends ArrayStore
+        $store = new class($failure ?? new QueryException('sqlite', 'delete cache', [], new PDOException('Injected cache forget failure'))) extends DatabaseStore
         {
             public ?int $transactionLevelAtFailure = null;
 
             public function __construct(private \Exception $failure)
             {
-                parent::__construct();
+                parent::__construct(DB::connection(), 'cache', 'ge0r2-');
             }
 
             public function forget(mixed $key): bool
