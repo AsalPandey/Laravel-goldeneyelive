@@ -730,6 +730,8 @@ final class Ge0r21IntegrityCorrectionTest extends TestCase
             $this->assertSame($failure, $caught);
             $this->assertModelExists($owner);
             $this->assertSame(3, $owner->slugRedirects()->count());
+            $this->assertFalse($owner->relationLoaded('slugRedirects'));
+            $owner->load('slugRedirects');
             $this->assertSame($before, [$owner->exists, $owner->wasRecentlyCreated, $owner->getAttributes(), $owner->getRawOriginal(), $owner->getChanges(), $owner->getPrevious(), $owner->relationsToArray()]);
             app('events')->forget($event);
             $this->assertTrue($owner->delete());

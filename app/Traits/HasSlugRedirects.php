@@ -35,6 +35,7 @@ trait HasSlugRedirects
                 'relations', 'classCastCache', 'attributeCastCache'] as $property) {
                 $this->{$property} = $snapshot->{$property};
             }
+            $this->unsetRelation('slugRedirects');
         };
         try {
             $connection->beginTransaction();
