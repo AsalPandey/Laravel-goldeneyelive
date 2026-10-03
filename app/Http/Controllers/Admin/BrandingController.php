@@ -379,16 +379,14 @@ class BrandingController extends Controller
                     $uploadedImages[] = $newPath;
                 }
             }
-
-            if (! empty($settingsData)) {
-                DB::transaction(fn (): int => SiteSetting::upsert($settingsData, ['key'], ['value', 'type']));
-            }
         } catch (\Throwable $exception) {
-            foreach ($uploadedImages as $uploadedImage) {
-                $this->secureAssetDeletion($uploadedImage);
-            }
+            $this->compensateUploadedAssets($uploadedImages);
 
             throw $exception;
+        }
+
+        if (! empty($settingsData)) {
+            $this->persistWithUploadedAssets(fn (): int => SiteSetting::upsert($settingsData, ['key'], ['value', 'type']), $uploadedImages);
         }
 
         DB::afterCommit(function () use ($replacedImages): void {

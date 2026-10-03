@@ -52,15 +52,7 @@ class TestimonialController extends Controller
         $validated['photo'] = $this->resolveAssetUpdate($request, 'photo', 'site/img/testimonials', null, 'remove_photo');
         unset($validated['photo_path'], $validated['remove_photo']);
 
-        try {
-            DB::transaction(fn (): Testimonial => Testimonial::create($validated));
-        } catch (\Throwable $exception) {
-            if ($newPhotoUploaded) {
-                $this->secureAssetDeletion($validated['photo']);
-            }
-
-            throw $exception;
-        }
+        $this->persistWithUploadedAssets(fn (): Testimonial => Testimonial::create($validated), $newPhotoUploaded ? [$validated['photo']] : []);
 
         $this->clearSiteCache();
 
@@ -103,15 +95,7 @@ class TestimonialController extends Controller
         $validated['photo'] = $this->resolveAssetUpdate($request, 'photo', 'site/img/testimonials', $testimonial->photo, 'remove_photo');
         unset($validated['photo_path'], $validated['remove_photo']);
 
-        try {
-            DB::transaction(fn (): bool => $testimonial->update($validated));
-        } catch (\Throwable $exception) {
-            if ($newPhotoUploaded) {
-                $this->secureAssetDeletion($validated['photo']);
-            }
-
-            throw $exception;
-        }
+        $this->persistWithUploadedAssets(fn (): bool => $testimonial->update($validated), $newPhotoUploaded ? [$validated['photo']] : []);
 
         DB::afterCommit(fn (): bool => $this->deleteReplacedAsset($oldPhoto, $testimonial->photo));
         $this->clearSiteCache();

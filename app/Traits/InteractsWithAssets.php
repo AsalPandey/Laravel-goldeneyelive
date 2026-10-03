@@ -10,14 +10,21 @@ use App\Models\Notice;
 use App\Models\SiteSetting;
 use App\Models\Teacher;
 use App\Models\Testimonial;
+use Closure;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use PDO;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
+use Throwable;
 
 trait InteractsWithAssets
 {
+    /** @var array<string, true> */
+    private array $ownedUploads = [];
+
     /**
      * Protected assets that should never be deleted from the server.
      */
@@ -100,11 +107,29 @@ trait InteractsWithAssets
             }
         }
 
-        $safeName = time().'_'.Str::random(5).'.'.$file->extension();
-
         try {
+            for ($attempt = 0; $attempt < 16; $attempt++) {
+                $safeName = time().'_'.Str::random(5).'.'.$file->extension();
+                $relativePath = trim($directory, '/').'/'.$safeName;
+                $reservation = @fopen($path.DIRECTORY_SEPARATOR.$safeName, 'x');
+                if ($reservation !== false) {
+                    fclose($reservation);
+                    $this->ownedUploads[$relativePath] = true;
+                    break;
+                }
+                if (! File::exists($path.DIRECTORY_SEPARATOR.$safeName)) {
+                    throw new FileException('Unable to reserve an exclusive upload filename.');
+                }
+            }
+            if ($reservation === false) {
+                throw new FileException('Unable to reserve an exclusive upload filename.');
+            }
             $file->move($path, $safeName);
-        } catch (FileException $e) {
+        } catch (Throwable $e) {
+            $this->compensateUploadedAssets(isset($relativePath) ? [$relativePath] : []);
+            if (! $e instanceof FileException) {
+                throw $e;
+            }
             Log::error('Asset upload failed due to filesystem error.', [
                 'directory' => $directory,
                 'path' => $path,
@@ -146,10 +171,127 @@ trait InteractsWithAssets
                 return false;
             }
 
-            return File::delete($fullPath);
+            return $this->deleteAssetFile($cleanPath);
         }
 
         return false;
+    }
+
+    /**
+     * Only files exclusively reserved by this controller may bypass reference queries.
+     *
+     * @param  list<string|null>  $paths
+     */
+    protected function compensateUploadedAssets(array $paths): void
+    {
+        foreach ($paths as $path) {
+            if (! $path || ! isset($this->ownedUploads[$path])) {
+                continue;
+            }
+            try {
+                $this->deleteAssetFile($path);
+            } catch (Throwable $exception) {
+                $this->reportAssetCleanupFailure('Failed-upload compensation failed.', [
+                    'asset' => $path, 'exception' => $exception::class, 'message' => $exception->getMessage(),
+                ]);
+            } finally {
+                unset($this->ownedUploads[$path]);
+            }
+        }
+    }
+
+    /**
+     * Use Laravel's explicit commit boundary so a committing listener cannot discard
+     * transaction bookkeeping before rollback. Nested uploads follow outer rollback.
+     *
+     * @param  Closure(): mixed  $callback
+     * @param  list<string|null>  $paths
+     */
+    protected function persistWithUploadedAssets(Closure $callback, array $paths): mixed
+    {
+        $connection = DB::connection();
+        $startingLevel = $connection->transactionLevel();
+        $started = false;
+        $committing = false;
+        $safeToCompensate = true;
+        try {
+            $connection->beginTransaction();
+            $started = true;
+            $connection->afterRollBack(function () use ($paths, &$safeToCompensate): void {
+                if ($safeToCompensate) {
+                    $this->compensateUploadedAssets($paths);
+                }
+            });
+            $connection->afterCommit(function () use ($paths): void {
+                foreach ($paths as $path) {
+                    unset($this->ownedUploads[$path]);
+                }
+            });
+            $result = $callback();
+            $committing = true;
+            $connection->commit();
+
+            return $result;
+        } catch (Throwable $exception) {
+            if ($committing && $startingLevel === 0 && $connection->transactionLevel() > 0) {
+                $pdo = $connection->getRawPdo();
+                $safeToCompensate = $pdo instanceof PDO && $pdo->inTransaction();
+                if (! $safeToCompensate) {
+                    $this->reportAssetCleanupFailure('Commit outcome uncertain; uploads retained for reconciliation.', [
+                        'exception' => $exception::class, 'message' => $exception->getMessage(),
+                    ]);
+                }
+            }
+            if ($connection->transactionLevel() > $startingLevel) {
+                try {
+                    $connection->rollBack($startingLevel);
+                    if ($safeToCompensate) {
+                        $this->compensateUploadedAssets($paths);
+                    }
+                } catch (Throwable $rollbackFailure) {
+                    $this->reportAssetCleanupFailure('Asset persistence rollback failed; uploads retained for reconciliation.', [
+                        'exception' => $rollbackFailure::class, 'message' => $rollbackFailure->getMessage(),
+                        'primary_exception' => $exception::class,
+                    ]);
+                }
+            } elseif (! $started) {
+                $this->compensateUploadedAssets($paths);
+            }
+            throw $exception;
+        }
+    }
+
+    /** Diagnostics must not replace the primary error inside compensation. */
+    private function reportAssetCleanupFailure(string $message, array $context): void
+    {
+        try {
+            Log::warning($message, $context);
+        } catch (Throwable $loggingFailure) {
+            error_log($message.' Logging failure: '.$loggingFailure->getMessage());
+        }
+    }
+
+    /** File deletion diagnostics begin only after ownership/retention guards pass. */
+    private function deleteAssetFile(string $path): bool
+    {
+        $fullPath = public_path($path);
+        if (! File::exists($fullPath)) {
+            return false;
+        }
+        try {
+            $deleted = File::delete($fullPath);
+        } catch (FileException|\ErrorException $exception) {
+            Log::warning('Asset filesystem deletion failed.', [
+                'asset' => $path, 'exception' => $exception::class, 'message' => $exception->getMessage(),
+            ]);
+
+            return false;
+        }
+        if (! $deleted) {
+            Log::warning('Asset filesystem deletion failed.', ['asset' => $path, 'result' => false]);
+        }
+
+        return $deleted;
     }
 
     /**
