@@ -429,16 +429,24 @@ class BrandingController extends Controller
         if ($request->has('replace_path') && $request->replace_path) {
             abort_unless(auth()->user()->hasRole('Admin'), 403);
 
-            $newPath = $this->uploadAsset($file, 'site/img', $request->replace_path);
+            $oldPath = $request->replace_path;
+            $wasReferenced = $this->isAssetInUse($oldPath);
+            $newPath = $this->uploadAsset($file, 'site/img');
 
-            // Synchronize: Update all settings and models that were using this old asset path
-            SiteSetting::where('value', $request->replace_path)->update(['value' => $newPath]);
-            Course::where('photo', $request->replace_path)->update(['photo' => $newPath]);
-            Teacher::where('photo', $request->replace_path)->update(['photo' => $newPath]);
-            BlogPost::where('image', $request->replace_path)->update(['image' => $newPath]);
-            Testimonial::where('photo', $request->replace_path)->update(['photo' => $newPath]);
-            Notice::where('image', $request->replace_path)->update(['image' => $newPath]);
-            CourseCategory::where('image', $request->replace_path)->update(['image' => $newPath]);
+            $this->persistWithUploadedAssets(function () use ($oldPath, $newPath, $wasReferenced): void {
+                SiteSetting::where('value', $oldPath)->update(['value' => $newPath]);
+                Course::where('photo', $oldPath)->update(['photo' => $newPath]);
+                Teacher::where('photo', $oldPath)->update(['photo' => $newPath]);
+                BlogPost::where('image', $oldPath)->update(['image' => $newPath]);
+                Testimonial::where('photo', $oldPath)->update(['photo' => $newPath]);
+                Notice::where('image', $oldPath)->update(['image' => $newPath]);
+                CourseCategory::where('image', $oldPath)->update(['image' => $newPath]);
+                DB::afterCommit(function () use ($oldPath, $newPath, $wasReferenced): void {
+                    if (! $wasReferenced) {
+                        $this->deleteReplacedAsset($oldPath, $newPath);
+                    }
+                });
+            }, [$newPath]);
 
             $this->clearSiteCache();
             Alert::success('Asset Replaced', 'The resource has been updated site-wide across all related modules and settings.');

@@ -86,11 +86,6 @@ trait InteractsWithAssets
      */
     protected function uploadAsset($file, string $directory = 'site/img', ?string $oldPath = null, ?string $fieldName = null): string
     {
-        // Delete old asset if provided and not protected
-        if ($oldPath) {
-            $this->deleteAsset($oldPath);
-        }
-
         $path = public_path($directory);
 
         if (! File::isDirectory($path)) {
@@ -142,6 +137,10 @@ trait InteractsWithAssets
             throw ValidationException::withMessages([
                 $fieldName ?? 'photo' => 'Unable to save the uploaded image to the server disk. Please check directory permissions or select an image from the Media Vault.',
             ]);
+        }
+
+        if ($oldPath) {
+            $this->deleteAsset($oldPath);
         }
 
         return trim($directory, '/').'/'.$safeName;
