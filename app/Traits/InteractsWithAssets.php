@@ -281,7 +281,11 @@ trait InteractsWithAssets
         try {
             Log::warning($message, $context);
         } catch (Throwable $loggingFailure) {
-            error_log($message.' Logging failure: '.$loggingFailure->getMessage());
+            try {
+                error_log($message.' Logging failure: '.$loggingFailure->getMessage());
+            } catch (Throwable) {
+                // Diagnostics must never displace the primary persistence exception.
+            }
         }
     }
 

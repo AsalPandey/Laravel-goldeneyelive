@@ -48,16 +48,29 @@ trait HasSlugRedirects
         } catch (Throwable $exception) {
             if ($connection->transactionLevel() > $startingLevel) {
                 if ($committing && $startingLevel === 0) {
-                    $pdo = $connection->getRawPdo();
-                    $canRestore = $pdo instanceof PDO && $pdo->inTransaction();
+                    $canRestore = false;
+                    try {
+                        $pdo = $connection->getRawPdo();
+                        $canRestore = $pdo instanceof PDO && $pdo->inTransaction();
+                    } catch (Throwable) {
+                        // Retain the original failure and avoid guessing durable model state.
+                    }
                 }
                 try {
                     $connection->rollBack($startingLevel);
                     $restore();
                 } catch (Throwable $rollbackFailure) {
-                    Log::warning('Slug owner deletion rollback failed.', [
-                        'exception' => $rollbackFailure::class, 'primary_exception' => $exception::class,
-                    ]);
+                    try {
+                        Log::warning('Slug owner deletion rollback failed.', [
+                            'exception' => $rollbackFailure::class, 'primary_exception' => $exception::class,
+                        ]);
+                    } catch (Throwable $loggingFailure) {
+                        try {
+                            error_log('Slug owner deletion rollback failed. Logging failure: '.$loggingFailure->getMessage());
+                        } catch (Throwable) {
+                            // Both diagnostic sinks are secondary to the deletion exception.
+                        }
+                    }
                 }
             }
             throw $exception;
