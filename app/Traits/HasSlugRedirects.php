@@ -3,27 +3,80 @@
 namespace App\Traits;
 
 use App\Models\SlugRedirect;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Facades\Log;
+use PDO;
+use Throwable;
 
 trait HasSlugRedirects
 {
     /**
-     * Boot the slug redirects trait for a model.
-     */
-    public static function bootHasSlugRedirects(): void
-    {
-        static::deleted(function (Model $model): void {
-            $model->slugRedirects()->delete();
-        });
-    }
-
-    /**
-     * Keep owner SQL, cascades, model events, and slug history in one transaction.
+     * Integrity work runs before deleted-event dispatch, in the same SQL transaction.
+     * Rollback restores deletion state, dirty attributes, and loaded relation collections.
      */
     public function delete(): ?bool
     {
-        return $this->getConnection()->transaction(fn (): ?bool => parent::delete());
+        if (! $this->exists) {
+            return parent::delete();
+        }
+        $connection = $this->getConnection();
+        $startingLevel = $connection->transactionLevel();
+        $snapshot = clone $this;
+        foreach (['relations', 'classCastCache', 'attributeCastCache'] as $property) {
+            $snapshot->{$property} = array_map(fn (mixed $value): mixed => is_object($value) ? clone $value : $value, $snapshot->{$property});
+        }
+        $canRestore = true;
+        $committing = false;
+        $restore = function () use ($snapshot, &$canRestore): void {
+            if (! $canRestore) {
+                return;
+            }
+            foreach (['exists', 'wasRecentlyCreated', 'attributes', 'original', 'changes', 'previous',
+                'relations', 'classCastCache', 'attributeCastCache'] as $property) {
+                $this->{$property} = $snapshot->{$property};
+            }
+        };
+        try {
+            $connection->beginTransaction();
+            $connection->afterRollBack($restore);
+            $result = parent::delete();
+            $committing = true;
+            $connection->commit();
+
+            return $result;
+        } catch (Throwable $exception) {
+            if ($connection->transactionLevel() > $startingLevel) {
+                if ($committing && $startingLevel === 0) {
+                    $pdo = $connection->getRawPdo();
+                    $canRestore = $pdo instanceof PDO && $pdo->inTransaction();
+                }
+                try {
+                    $connection->rollBack($startingLevel);
+                    $restore();
+                } catch (Throwable $rollbackFailure) {
+                    Log::warning('Slug owner deletion rollback failed.', [
+                        'exception' => $rollbackFailure::class, 'primary_exception' => $exception::class,
+                    ]);
+                }
+            }
+            throw $exception;
+        }
+    }
+
+    /** delete() already owns the atomic boundary; avoid an unsafe outer helper. */
+    public function deleteOrFail(): bool
+    {
+        if (! $this->exists) {
+            return false;
+        }
+
+        return $this->delete() ?? false;
+    }
+
+    protected function performDeleteOnModel(): void
+    {
+        parent::performDeleteOnModel();
+        $this->slugRedirects()->delete();
     }
 
     /**
