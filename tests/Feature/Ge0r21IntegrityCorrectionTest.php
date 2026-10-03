@@ -93,7 +93,7 @@ final class Ge0r21IntegrityCorrectionTest extends TestCase
 
     private function image(): UploadedFile
     {
-        $path = tempnam(sys_get_temp_dir(), 'ge-review-');
+        $path = dirname($this->root).'/upload-'.bin2hex(random_bytes(12)).'.png';
         $this->temps[] = $path;
         File::put($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
 
@@ -274,10 +274,15 @@ final class Ge0r21IntegrityCorrectionTest extends TestCase
     public function test_failed_compensation_delete_is_observable(): void
     {
         $payload = $this->reviewPayload();
+        $logger = Log::getFacadeRoot();
         Log::spy();
+        Log::shouldReceive('error')->andReturnUsing(function (string $message, array $context = []) use ($logger): void {
+            $logger->error($message, $context);
+        });
         DB::unprepared("CREATE TRIGGER fail_probe BEFORE INSERT ON testimonials BEGIN SELECT RAISE(ABORT, 'PRIMARY INSERT FAILURE'); END");
         File::partialMock()->shouldReceive('delete')->andReturn(false);
-        $this->actingAs($this->admin)->post(route('admin.testimonials.store'), $payload)->assertStatus(500);
+        $response = $this->actingAs($this->admin)->post(route('admin.testimonials.store'), $payload);
+        $this->assertSame(500, $response->status(), 'Validation errors: '.json_encode(session('errors')?->getBag('default')->toArray()));
         $this->assertDatabaseCount('testimonials', 0);
         $this->assertCount(1, $this->files());
         $this->assertFileExists($this->files()[0]);

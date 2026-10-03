@@ -218,7 +218,7 @@ class Ge0r2CourseCommitBoundaryTest extends TestCase
 
     private function payload(): array
     {
-        $path = tempnam(sys_get_temp_dir(), 'ge0r2');
+        $path = dirname($this->fixtureRoot).'/upload-'.bin2hex(random_bytes(12)).'.png';
         $this->temporaryUploads[] = $path;
         File::put($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', true));
 
