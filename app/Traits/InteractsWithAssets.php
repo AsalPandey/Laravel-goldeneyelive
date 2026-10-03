@@ -10,6 +10,7 @@ use App\Models\Notice;
 use App\Models\SiteSetting;
 use App\Models\Teacher;
 use App\Models\Testimonial;
+use App\Support\UploadTransactionSafety;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -213,13 +214,22 @@ trait InteractsWithAssets
         $startingLevel = $connection->transactionLevel();
         $started = false;
         $committing = false;
-        $safeToCompensate = true;
+        $safety = app(UploadTransactionSafety::class);
+        $root = null;
         try {
             $connection->beginTransaction();
             $started = true;
-            $connection->afterRollBack(function () use ($paths, &$safeToCompensate): void {
-                if ($safeToCompensate) {
+            $root = $safety->root($connection);
+            $connection->afterRollBack(function () use ($paths, $safety, $root): void {
+                if (! $safety->mustRetain($root)) {
                     $this->compensateUploadedAssets($paths);
+                } else {
+                    $this->reportAssetCleanupFailure('Commit outcome uncertain; uploads retained for reconciliation.', [
+                        'assets' => $paths, 'connection' => $root->connection,
+                    ]);
+                    foreach ($paths as $path) {
+                        unset($this->ownedUploads[$path]);
+                    }
                 }
             });
             $connection->afterCommit(function () use ($paths): void {
@@ -229,23 +239,27 @@ trait InteractsWithAssets
             });
             $result = $callback();
             $committing = true;
+            $safety->committing($connection);
             $connection->commit();
 
             return $result;
         } catch (Throwable $exception) {
             if ($committing && $startingLevel === 0 && $connection->transactionLevel() > 0) {
-                $pdo = $connection->getRawPdo();
-                $safeToCompensate = $pdo instanceof PDO && $pdo->inTransaction();
-                if (! $safeToCompensate) {
+                try {
+                    $pdo = $connection->getRawPdo();
+                    if ($pdo instanceof PDO && $pdo->inTransaction()) {
+                        $safety->confirmedRollback($root);
+                    }
+                } catch (Throwable $inspectionFailure) {
                     $this->reportAssetCleanupFailure('Commit outcome uncertain; uploads retained for reconciliation.', [
-                        'exception' => $exception::class, 'message' => $exception->getMessage(),
+                        'exception' => $inspectionFailure::class, 'primary_exception' => $exception::class,
                     ]);
                 }
             }
             if ($connection->transactionLevel() > $startingLevel) {
                 try {
                     $connection->rollBack($startingLevel);
-                    if ($safeToCompensate) {
+                    if ($root !== null && ! $safety->mustRetain($root)) {
                         $this->compensateUploadedAssets($paths);
                     }
                 } catch (Throwable $rollbackFailure) {

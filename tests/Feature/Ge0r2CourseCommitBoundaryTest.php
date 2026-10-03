@@ -9,6 +9,7 @@ use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Cache\DatabaseStore;
 use Illuminate\Cache\Repository;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
@@ -60,6 +61,13 @@ class Ge0r2CourseCommitBoundaryTest extends TestCase
     protected function beforeRefreshingDatabase(): void
     {
         RefreshDatabaseState::$migrated = false;
+    }
+
+    protected function afterRefreshingDatabase(): void
+    {
+        $manager = new DatabaseTransactionsManager;
+        $this->app->instance('db.transactions', $manager);
+        DB::connection()->setTransactionManager($manager);
     }
 
     protected function tearDown(): void

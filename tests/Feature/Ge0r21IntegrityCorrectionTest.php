@@ -18,6 +18,7 @@ use Illuminate\Cache\Events\ForgettingKey;
 use Illuminate\Cache\FileStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\Events\TransactionCommitting;
@@ -60,6 +61,13 @@ final class Ge0r21IntegrityCorrectionTest extends TestCase
     protected function beforeRefreshingDatabase(): void
     {
         RefreshDatabaseState::$migrated = false;
+    }
+
+    protected function afterRefreshingDatabase(): void
+    {
+        $manager = new DatabaseTransactionsManager;
+        $this->app->instance('db.transactions', $manager);
+        DB::connection()->setTransactionManager($manager);
     }
 
     protected function setUp(): void
