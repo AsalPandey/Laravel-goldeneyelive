@@ -120,55 +120,61 @@ class NoticeController extends Controller
         return view('admin.notices.edit', compact('notice'));
     }
 
-    public function update(NoticeRequest $request, $id)
+    public function update(NoticeRequest $request, int|string $id): RedirectResponse
     {
-        $notice = Notice::findOrFail($id);
-        $oldImage = $notice->image;
+        Notice::findOrFail($id);
 
         $validated = $request->validated();
-        $validated['display_type'] = $validated['display_type'] ?? $notice->display_type ?? 'popup';
-        $validated['trigger_mode'] = $validated['trigger_mode'] ?? $notice->trigger_mode ?? 'delay_or_scroll';
-        $validated['delay_seconds'] = isset($validated['delay_seconds']) ? (int) $validated['delay_seconds'] : ($notice->delay_seconds ?? 10);
-        $validated['scroll_threshold'] = isset($validated['scroll_threshold']) ? (int) $validated['scroll_threshold'] : ($notice->scroll_threshold ?? 25);
-        $validated['dismissal_hours'] = isset($validated['dismissal_hours']) ? (int) $validated['dismissal_hours'] : ($notice->dismissal_hours ?? 12);
-        $validated['excluded_paths'] = array_key_exists('excluded_paths', $validated) ? $validated['excluded_paths'] : ($notice->excluded_paths ?? '/join-now');
-
-        $validated['starts_at'] = CmsDateTime::fromStaffInput(
-            $validated['starts_at'] ?? null,
-            $notice->starts_at,
-        );
-        $validated['expires_at'] = CmsDateTime::fromStaffInput(
-            $validated['expires_at'] ?? null,
-            $notice->expires_at,
-        );
-
-        $validated['image'] = $this->resolveAssetUpdate($request, 'image', 'site/img/notices', $notice->image, 'remove_image');
+        $image = $this->resolveAssetUpdate($request, 'image', 'site/img/notices', null, 'remove_image');
+        $removeImage = ! $request->hasFile('image') && $request->boolean('remove_image');
         $resetDismissalRequested = ! empty($request->input('reset_dismissal'));
         unset($validated['image_path'], $validated['remove_image'], $validated['reset_dismissal']);
-        $uploadedImage = $request->hasFile('image') ? $validated['image'] : null;
-
-        $isDisplayTypeChanged = array_key_exists('display_type', $validated) && $validated['display_type'] !== $notice->display_type;
-        $isExplicitActivation = ($notice->status !== 'active' && ($validated['status'] ?? null) === 'active')
-            || (($validated['status'] ?? $notice->status) === 'active' && $isDisplayTypeChanged);
-
-        $hasPublicContentChanged = false;
-        $publicAttributes = ['title', 'subtitle', 'badge', 'image', 'link', 'button_text', 'display_type'];
-        foreach ($publicAttributes as $attr) {
-            if (array_key_exists($attr, $validated) && (string) $validated[$attr] !== (string) $notice->{$attr}) {
-                $hasPublicContentChanged = true;
-                break;
-            }
-        }
-
-        if ($hasPublicContentChanged || $isExplicitActivation || $resetDismissalRequested) {
-            $validated['display_version'] = ($notice->display_version ?? 1) + 1;
-        } else {
-            $validated['display_version'] = $notice->display_version ?? 1;
-        }
+        $uploadedImage = $request->hasFile('image') ? $image : null;
+        $persistenceStarted = false;
 
         try {
-            $this->withPublicationLock(function () use ($notice, $validated, $oldImage, $isExplicitActivation): void {
-                DB::transaction(function () use ($notice, $validated, $oldImage, $isExplicitActivation): void {
+            $this->withPublicationLock(function () use ($id, $validated, $image, $removeImage, $resetDismissalRequested, $uploadedImage, &$persistenceStarted): void {
+                $persistenceStarted = true;
+                $this->persistWithUploadedAssets(function () use ($id, $validated, $image, $removeImage, $resetDismissalRequested): void {
+                    $notice = Notice::query()->lockForUpdate()->findOrFail($id);
+                    $oldImage = $notice->image;
+                    $validated['display_type'] = $validated['display_type'] ?? $notice->display_type ?? 'popup';
+                    $validated['trigger_mode'] = $validated['trigger_mode'] ?? $notice->trigger_mode ?? 'delay_or_scroll';
+                    $validated['delay_seconds'] = isset($validated['delay_seconds']) ? (int) $validated['delay_seconds'] : ($notice->delay_seconds ?? 10);
+                    $validated['scroll_threshold'] = isset($validated['scroll_threshold']) ? (int) $validated['scroll_threshold'] : ($notice->scroll_threshold ?? 25);
+                    $validated['dismissal_hours'] = isset($validated['dismissal_hours']) ? (int) $validated['dismissal_hours'] : ($notice->dismissal_hours ?? 12);
+                    $validated['excluded_paths'] = array_key_exists('excluded_paths', $validated) ? $validated['excluded_paths'] : ($notice->excluded_paths ?? '/join-now');
+
+                    $validated['starts_at'] = CmsDateTime::fromStaffInput(
+                        $validated['starts_at'] ?? null,
+                        $notice->starts_at,
+                    );
+                    $validated['expires_at'] = CmsDateTime::fromStaffInput(
+                        $validated['expires_at'] ?? null,
+                        $notice->expires_at,
+                    );
+
+                    $validated['image'] = $removeImage ? null : ($image ?? $oldImage);
+
+                    $isDisplayTypeChanged = array_key_exists('display_type', $validated) && $validated['display_type'] !== $notice->display_type;
+                    $isExplicitActivation = ($notice->status !== 'active' && ($validated['status'] ?? null) === 'active')
+                        || (($validated['status'] ?? $notice->status) === 'active' && $isDisplayTypeChanged);
+
+                    $hasPublicContentChanged = false;
+                    $publicAttributes = ['title', 'subtitle', 'badge', 'image', 'link', 'button_text', 'display_type'];
+                    foreach ($publicAttributes as $attr) {
+                        if (array_key_exists($attr, $validated) && (string) $validated[$attr] !== (string) $notice->{$attr}) {
+                            $hasPublicContentChanged = true;
+                            break;
+                        }
+                    }
+
+                    if ($hasPublicContentChanged || $isExplicitActivation || $resetDismissalRequested) {
+                        $validated['display_version'] = ($notice->display_version ?? 1) + 1;
+                    } else {
+                        $validated['display_version'] = $notice->display_version ?? 1;
+                    }
+
                     if ($isExplicitActivation) {
                         $this->deactivateCurrentNoticeFor($validated, $notice->getKey());
                     }
@@ -178,11 +184,11 @@ class NoticeController extends Controller
                         $this->deleteReplacedAsset($oldImage, $notice->image);
                         $this->clearSiteCache();
                     });
-                });
+                }, [$uploadedImage]);
             });
         } catch (\Throwable $exception) {
-            if ($uploadedImage && $uploadedImage !== $oldImage) {
-                $this->secureAssetDeletion($uploadedImage);
+            if (! $persistenceStarted) {
+                $this->compensateUploadedAssets([$uploadedImage]);
             }
 
             throw $exception;
