@@ -17,7 +17,6 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use PDO;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Throwable;
 
@@ -215,10 +214,16 @@ trait InteractsWithAssets
         $committing = false;
         $safety = app(UploadTransactionSafety::class);
         $root = null;
+        $attempt = $safety->beginAttempt($connection);
         try {
-            $connection->beginTransaction();
+            try {
+                $connection->beginTransaction();
+            } finally {
+                $attempt->restoreDispatcher();
+            }
+            $attempt->completedBeginning();
             $started = true;
-            $root = $safety->root($connection);
+            $root = $attempt->root;
             $connection->afterRollBack(function () use ($paths, $safety, $root): void {
                 if (! $safety->mustRetain($root)) {
                     $this->compensateUploadedAssets($paths);
@@ -243,53 +248,54 @@ trait InteractsWithAssets
 
             return $result;
         } catch (Throwable $exception) {
-            if ($committing && $startingLevel === 0 && $connection->transactionLevel() > 0) {
-                try {
-                    $pdo = $connection->getRawPdo();
-                    if ($pdo instanceof PDO && $pdo->inTransaction()) {
-                        $safety->confirmedRollback($root);
-                    }
-                } catch (Throwable $inspectionFailure) {
-                    $this->reportAssetCleanupFailure('Commit outcome uncertain; uploads retained for reconciliation.', [
-                        'exception' => $inspectionFailure::class, 'primary_exception' => $exception::class,
-                    ]);
-                }
+            $root ??= $attempt->root;
+            $provenRollback = $attempt->rollbackOriginal();
+            $rollbackFailed = false;
+            if ($provenRollback && ! $started) {
+                $attempt->restoreBeginningSafety();
+            } elseif ($provenRollback && $committing && $startingLevel === 0) {
+                $safety->confirmedRollback($root);
+            } elseif (! $provenRollback && $root !== null) {
+                $safety->uncertain($root);
             }
-            if ($connection->transactionLevel() > $startingLevel) {
-                if ($root === null) {
-                    try {
-                        $pdo = $connection->getRawPdo();
-                        if ($pdo instanceof PDO && $pdo->inTransaction()) {
-                            $root = $safety->root($connection);
-                        }
-                    } catch (Throwable $inspectionFailure) {
-                        $this->reportAssetCleanupFailure('Transaction begin outcome uncertain; uploads retained for reconciliation.', [
-                            'exception' => $inspectionFailure::class, 'primary_exception' => $exception::class,
-                        ]);
-                    }
-                }
+            if ($connection->transactionLevel() > $startingLevel || ($startingLevel === 0 && ! $started && $attempt->observed)) {
                 try {
-                    $connection->rollBack($startingLevel);
-                    if ($root !== null && ! $safety->mustRetain($root)) {
+                    if ($connection->transactionLevel() > $startingLevel) {
+                        $connection->rollBack($startingLevel);
+                    } else {
+                        $attempt->rollbackUntrackedReplacement();
+                    }
+                    if ($provenRollback && $root !== null && ! $safety->mustRetain($root)) {
                         $this->compensateUploadedAssets($paths);
-                    } elseif (! $started || $root === null) {
-                        $this->reportAssetCleanupFailure('Transaction begin outcome uncertain; uploads retained for reconciliation.', [
-                            'assets' => $paths, 'primary_exception' => $exception::class,
-                        ]);
-                        foreach ($paths as $path) {
-                            unset($this->ownedUploads[$path]);
-                        }
                     }
                 } catch (Throwable $rollbackFailure) {
+                    $rollbackFailed = true;
                     $this->reportAssetCleanupFailure('Asset persistence rollback failed; uploads retained for reconciliation.', [
                         'exception' => $rollbackFailure::class, 'message' => $rollbackFailure->getMessage(),
                         'primary_exception' => $exception::class,
                     ]);
                 }
-            } elseif (! $started) {
+            } elseif (! $started && ! $attempt->observed) {
+                $this->compensateUploadedAssets($paths);
+            } elseif (! $started && $provenRollback && $root !== null && ! $safety->mustRetain($root)) {
                 $this->compensateUploadedAssets($paths);
             }
+            if ($attempt->observed && (! $provenRollback || $rollbackFailed || (! $started && $root !== null && $safety->mustRetain($root)))) {
+                $ownedPaths = false;
+                foreach ($paths as $path) {
+                    $ownedPaths = $ownedPaths || isset($this->ownedUploads[$path]);
+                    unset($this->ownedUploads[$path]);
+                }
+                if ($ownedPaths && ! $rollbackFailed) {
+                    $this->reportAssetCleanupFailure('Transaction begin outcome uncertain; uploads retained for reconciliation.', [
+                        'assets' => $paths, 'primary_exception' => $exception::class,
+                    ]);
+                }
+            }
             throw $exception;
+        } finally {
+            $attempt->restoreDispatcher();
+            $attempt->release();
         }
     }
 

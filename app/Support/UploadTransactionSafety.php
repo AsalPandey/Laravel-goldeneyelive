@@ -18,6 +18,16 @@ final class UploadTransactionSafety
         $this->roots = new WeakMap;
     }
 
+    public function beginAttempt(Connection $connection): UploadTransactionAttempt
+    {
+        return new UploadTransactionAttempt($connection, $this);
+    }
+
+    public function uncertain(DatabaseTransactionRecord $root): void
+    {
+        $this->roots[$root] = true;
+    }
+
     public function root(Connection $connection): DatabaseTransactionRecord
     {
         $root = app('db.transactions')->getPendingTransactions()
@@ -45,7 +55,7 @@ final class UploadTransactionSafety
         }
     }
 
-    /** Only a still-active native root transaction proves compensation is safe. */
+    /** Clear uncertainty only after positive rollback evidence for the original work. */
     public function confirmedRollback(DatabaseTransactionRecord $root): void
     {
         $this->roots[$root] = false;
