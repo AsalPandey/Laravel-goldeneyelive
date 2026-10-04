@@ -20,6 +20,7 @@ use Illuminate\Cache\FileStore;
 use Illuminate\Cache\MemcachedStore;
 use Illuminate\Cache\RedisStore;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -135,9 +136,9 @@ class CourseController extends Controller
         return view('admin.courses.edit', compact('course', 'categories', 'teachers', 'faqs'));
     }
 
-    public function update(CourseRequest $request, $id)
+    public function update(CourseRequest $request, int|string $id): RedirectResponse
     {
-        $course = Course::findOrFail($id);
+        Course::findOrFail($id);
         $validated = $request->validated();
         $faqIds = $validated['faqs'] ?? [];
         unset($validated['faqs']);
@@ -154,16 +155,17 @@ class CourseController extends Controller
         $validated['is_featured'] = $request->boolean('is_featured');
         $validated['display_order'] = $validated['display_order'] ?? 100;
 
-        $oldCourseName = $course->name;
-        $oldPhoto = $course->photo;
-        $oldSlug = $course->slug;
-        $validated['photo'] = $this->handleAssetUpload($request, 'photo', 'site/img/courses', $oldPhoto);
+        $photo = $this->handleAssetUpload($request, 'photo', 'site/img/courses');
         unset($validated['photo_path']);
 
-        $photoChanged = $validated['photo'] !== $oldPhoto;
-        $newPhotoUploaded = $request->hasFile('photo') && $photoChanged;
+        $uploadedPhoto = $request->hasFile('photo') ? $photo : null;
 
-        $this->persistWithUploadedAssets(function () use ($course, $validated, $faqIds, $oldCourseName, $oldSlug) {
+        $this->persistWithUploadedAssets(function () use ($id, $validated, $faqIds, $photo): void {
+            $course = Course::query()->lockForUpdate()->findOrFail($id);
+            $oldCourseName = $course->name;
+            $oldPhoto = $course->photo;
+            $oldSlug = $course->slug;
+            $validated['photo'] = $photo ?? $oldPhoto;
             $course->update($validated);
             if ($oldSlug !== $course->slug) {
                 SlugRedirectService::recordSlugChange($course, $oldSlug, $course->slug);
@@ -181,14 +183,11 @@ class CourseController extends Controller
                         'course_name' => $course->name,
                     ]);
             }
-        }, $newPhotoUploaded ? [$validated['photo']] : []);
-
-        DB::afterCommit(function () use ($oldPhoto, $photoChanged, $course): void {
-            if ($photoChanged) {
+            DB::afterCommit(function () use ($oldPhoto, $course): void {
                 $this->deleteReplacedAsset($oldPhoto, $course->photo);
-            }
-            $this->clearSiteCache();
-        });
+                $this->clearSiteCache();
+            });
+        }, [$uploadedPhoto]);
 
         Alert::success('Success', 'Course updated successfully.');
 
