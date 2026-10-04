@@ -13,8 +13,27 @@ if (!tag) throw new Error('Rendered Notice popup missing');
 const decode = value => value.replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 const dataset = Object.fromEntries([...tag.matchAll(/data-([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), decode(value)]));
 Object.assign(dataset, input.datasetOverrides ?? {});
-const handlers = new Map();
-const popupHandlers = new Map();
+const eventTarget = () => {
+    const listeners = new Map();
+    return {
+        addEventListener(type, callback) {
+            const callbacks = listeners.get(type) ?? [];
+            if (!callbacks.includes(callback)) callbacks.push(callback);
+            listeners.set(type, callbacks);
+        },
+        removeEventListener(type, callback) {
+            listeners.set(type, (listeners.get(type) ?? []).filter(item => item !== callback));
+        },
+        dispatch(type) {
+            for (const callback of [...(listeners.get(type) ?? [])]) {
+                if (listeners.get(type)?.includes(callback)) callback();
+            }
+        },
+    };
+};
+const windowEvents = eventTarget();
+const popupEvents = eventTarget();
+const documentEvents = eventTarget();
 let clock = 1_800_000_000_000;
 let shows = 0;
 let nextTimer = 1;
@@ -22,14 +41,13 @@ const timers = new Map();
 const storage = new Map();
 const dismissedKey = 'popup_dismissed_' + dataset.noticeId;
 if (input.dismissedVersion) storage.set(dismissedKey, input.dismissedVersion + '|' + (clock - (input.dismissedAgeMs ?? 0)));
-const popup = {dataset, addEventListener: (type, callback) => popupHandlers.set(type, callback)};
+const popup = {dataset, ...popupEvents};
 const cta = {dataset: {}, href: '/join-now'};
-const modal = {show: () => shows++, hide: () => popupHandlers.get('hidden.bs.modal')?.()};
+const modal = {show: () => shows++, hide: () => popupEvents.dispatch('hidden.bs.modal')};
 const window = {
     scrollY: 0, innerHeight: input.viewportHeight ?? 1000,
     location: {pathname: input.pathname ?? '/'},
-    addEventListener: (type, callback) => handlers.set(type, callback),
-    removeEventListener: type => handlers.delete(type),
+    ...windowEvents,
     setTimeout: (callback, delay) => {const id = nextTimer++; timers.set(id, {at: clock + delay, callback}); return id;},
     clearTimeout: id => timers.delete(id),
     bootstrap: {Modal: {getOrCreateInstance: () => modal, getInstance: () => modal}},
@@ -38,7 +56,7 @@ const document = {
     documentElement: {scrollHeight: input.documentHeight ?? 2000},
     body: {dataset: {}},
     getElementById: id => id === 'siteNoticePopup' ? popup : id === 'siteNoticePopupCta' ? cta : null,
-    addEventListener: () => {},
+    ...documentEvents,
 };
 const localStorage = {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value)};
 vm.runInNewContext(script, {window, document, bootstrap: window.bootstrap, localStorage,
@@ -59,15 +77,16 @@ for (const action of input.actions) {
     } else if (action.type === 'scroll') {
         if (action.documentHeight !== undefined) document.documentElement.scrollHeight = action.documentHeight;
         window.scrollY = action.percent / 100 * Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-        handlers.get('scroll')?.();
+        windowEvents.dispatch('scroll');
     } else if (action.type === 'resize') {
         document.documentElement.scrollHeight = action.documentHeight;
         window.innerHeight = action.viewportHeight;
-        handlers.get('resize')?.();
+        windowEvents.dispatch('resize');
     } else if (action.type === 'close') {
         window.dismissSitePopup();
     } else {
-        handlers.get(action.type)?.();
+        const target = action.target === 'popup' ? popupEvents : action.target === 'document' ? documentEvents : windowEvents;
+        target.dispatch(action.type);
     }
     counts.push(shows);
 }
