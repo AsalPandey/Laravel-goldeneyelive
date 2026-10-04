@@ -66,9 +66,9 @@ class PublicCtaRenderingTest extends TestCase
             ->assertSee('siteNoticePopup', false)
             ->assertSee('openSiteNoticePopup', false)
             ->assertSee('course_help_popup_closed_', false)
-            ->assertSee('const autoDelayMs = 12000', false)
-            ->assertSee('! delayElapsed || ! scrollTriggered', false)
-            ->assertSee('(window.scrollY / scrollable) >= 0.25', false)
+            ->assertSee('data-delay-seconds="10"', false)
+            ->assertSee('delayElapsed || scrollTriggered', false)
+            ->assertSee('data-scroll-threshold="25"', false)
             ->assertSee('Ask for Course Help', false);
     }
 

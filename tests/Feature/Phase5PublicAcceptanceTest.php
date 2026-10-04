@@ -145,8 +145,8 @@ class Phase5PublicAcceptanceTest extends TestCase
         $this->assertStringContainsString('.course-contact-copy', $css);
         $this->assertStringContainsString('overflow-wrap: anywhere;', $css);
         $this->assertStringContainsString('max-height: calc(100dvh - 32px);', $css);
-        $this->assertStringContainsString('const autoDelayMs = 12000;', $layout);
-        $this->assertStringContainsString('! delayElapsed || ! scrollTriggered', $layout);
+        $this->assertStringContainsString('const effectiveDelayMs = delaySeconds * 1000;', $layout);
+        $this->assertStringContainsString('delayElapsed || scrollTriggered', $layout);
         $this->assertStringContainsString("addEventListener('hidden.bs.modal'", $layout);
         $this->assertStringContainsString('rememberDismissal(popupId);', $layout);
         $this->assertStringContainsString('submitButton.disabled = true;', $joinForm);

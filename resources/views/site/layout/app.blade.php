@@ -247,11 +247,13 @@
 	                const isPreview = {{ ($isPreview ?? false) ? 'true' : 'false' }};
 	                const dismissalHours = Math.max(1, Number(popup.dataset.dismissalHours) || 12);
 	                const triggerMode = popup.dataset.triggerMode || 'delay_or_scroll';
-	                const delaySeconds = Math.max(0, Number(popup.dataset.delaySeconds) || 12);
-	                const configuredDelayMs = delaySeconds * 1000;
-	                const autoDelayMs = 12000;
-	                const effectiveDelayMs = delaySeconds ? configuredDelayMs : autoDelayMs;
-	                const scrollPercent = Math.min(100, Math.max(0, Number(popup.dataset.scrollThreshold) || 25));
+	                function configuredNumber(value, fallback) {
+	                    return value === undefined || value === null || value.trim() === '' || !Number.isFinite(Number(value))
+	                        ? fallback : Number(value);
+	                }
+	                const delaySeconds = Math.min(60, Math.max(0, configuredNumber(popup.dataset.delaySeconds, 10)));
+	                const effectiveDelayMs = delaySeconds * 1000;
+	                const scrollPercent = Math.min(100, Math.max(0, configuredNumber(popup.dataset.scrollThreshold, 25)));
 	                const scrollThreshold = scrollPercent / 100;
 	                let excludedPaths = ['/join-now'];
 	                try {
@@ -408,7 +410,7 @@
 	                    } else if (triggerMode === 'scroll') {
 	                        shouldOpen = scrollTriggered;
 	                    } else { // 'delay_or_scroll'
-	                        shouldOpen = delayElapsed || scrollTriggered; // ! delayElapsed || ! scrollTriggered
+	                        shouldOpen = delayElapsed || scrollTriggered;
 	                    }
 
 	                    if (shouldOpen) {
@@ -425,7 +427,7 @@
 
 	                    const scrollable = document.documentElement.scrollHeight - window.innerHeight;
 
-	                    if (scrollable <= 0 || (window.scrollY / scrollable) >= scrollThreshold || (window.scrollY / scrollable) >= 0.25) {
+	                    if (scrollable <= 0 || (window.scrollY / scrollable) >= scrollThreshold) {
 	                        scrollTriggered = true;
 	                        checkAndTrigger();
 	                    }
@@ -448,6 +450,7 @@
 	                });
 
 	                window.addEventListener('scroll', updateScrollTrigger, { passive: true });
+	                window.addEventListener('resize', updateScrollTrigger, { passive: true });
 	            })();
 	        </script>
 	    @endif

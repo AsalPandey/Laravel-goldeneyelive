@@ -69,8 +69,8 @@ class Phase6cConversionRemediationTest extends TestCase
             ->assertSee('Staff controlled campaign', false)
             ->assertSee('Staff controlled campaign details.', false)
             ->assertSee('/join-now?source_page=campaign-test', false)
-            ->assertSee('const autoDelayMs = 12000', false)
-            ->assertSee('(window.scrollY / scrollable) >= 0.25', false)
+            ->assertSee('data-delay-seconds="12"', false)
+            ->assertSee('data-scroll-threshold="25"', false)
             ->assertSee('course_help_popup_closed_', false)
             ->assertSee('popup_dismissed_', false);
 
