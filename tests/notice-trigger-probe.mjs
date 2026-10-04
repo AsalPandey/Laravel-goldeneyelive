@@ -18,15 +18,21 @@ const eventTarget = () => {
     return {
         addEventListener(type, callback) {
             const callbacks = listeners.get(type) ?? [];
-            if (!callbacks.includes(callback)) callbacks.push(callback);
+            if (!callbacks.some(record => !record.removed && record.callback === callback)) {
+                callbacks.push({callback, removed: false});
+            }
             listeners.set(type, callbacks);
         },
         removeEventListener(type, callback) {
-            listeners.set(type, (listeners.get(type) ?? []).filter(item => item !== callback));
+            const records = listeners.get(type) ?? [];
+            for (const record of records) {
+                if (record.callback === callback) record.removed = true;
+            }
+            listeners.set(type, records.filter(record => !record.removed));
         },
         dispatch(type) {
-            for (const callback of [...(listeners.get(type) ?? [])]) {
-                if (listeners.get(type)?.includes(callback)) callback();
+            for (const record of [...(listeners.get(type) ?? [])]) {
+                if (!record.removed) record.callback();
             }
         },
     };
