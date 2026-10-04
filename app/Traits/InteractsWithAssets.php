@@ -256,10 +256,29 @@ trait InteractsWithAssets
                 }
             }
             if ($connection->transactionLevel() > $startingLevel) {
+                if ($root === null) {
+                    try {
+                        $pdo = $connection->getRawPdo();
+                        if ($pdo instanceof PDO && $pdo->inTransaction()) {
+                            $root = $safety->root($connection);
+                        }
+                    } catch (Throwable $inspectionFailure) {
+                        $this->reportAssetCleanupFailure('Transaction begin outcome uncertain; uploads retained for reconciliation.', [
+                            'exception' => $inspectionFailure::class, 'primary_exception' => $exception::class,
+                        ]);
+                    }
+                }
                 try {
                     $connection->rollBack($startingLevel);
                     if ($root !== null && ! $safety->mustRetain($root)) {
                         $this->compensateUploadedAssets($paths);
+                    } elseif (! $started || $root === null) {
+                        $this->reportAssetCleanupFailure('Transaction begin outcome uncertain; uploads retained for reconciliation.', [
+                            'assets' => $paths, 'primary_exception' => $exception::class,
+                        ]);
+                        foreach ($paths as $path) {
+                            unset($this->ownedUploads[$path]);
+                        }
                     }
                 } catch (Throwable $rollbackFailure) {
                     $this->reportAssetCleanupFailure('Asset persistence rollback failed; uploads retained for reconciliation.', [
