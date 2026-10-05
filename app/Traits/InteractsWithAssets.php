@@ -218,7 +218,7 @@ trait InteractsWithAssets
             $safety = app(UploadTransactionSafety::class);
             $attempt = $safety->beginAttempt($connection);
             try {
-                $connection->beginTransaction();
+                $attempt->begin();
             } finally {
                 $attempt->restoreDispatcher();
             }
@@ -269,7 +269,7 @@ trait InteractsWithAssets
             } elseif (! $provenRollback && $root !== null) {
                 $safety->uncertain($root);
             }
-            if ($connection->transactionLevel() > $startingLevel || ($startingLevel === 0 && ! $started && $attempt->observed)) {
+            if ($attempt->mayRollbackConnection() && ($connection->transactionLevel() > $startingLevel || ($startingLevel === 0 && ! $started && $attempt->observed))) {
                 try {
                     if ($connection->transactionLevel() > $startingLevel) {
                         $connection->rollBack($startingLevel);

@@ -32,6 +32,12 @@ final class UploadTransactionAttempt implements Dispatcher
 
     private bool $dispatchingBeginning = false;
 
+    private int $prestartDepth = 0;
+
+    private bool $helperOwned = false;
+
+    private bool $beginAuthorized = false;
+
     private readonly int $startingLevel;
 
     private readonly ?DatabaseTransactionRecord $parent;
@@ -64,11 +70,83 @@ final class UploadTransactionAttempt implements Dispatcher
         $connection->setEventDispatcher($this);
     }
 
+    /** Observe callback transactions without granting authority over their work. */
+    public function begin(): void
+    {
+        $property = new ReflectionProperty(Connection::class, 'beforeStartingTransaction');
+        $originals = [];
+        $callbacks = $property->getValue($this->connection);
+        foreach ($callbacks as $key => $callback) {
+            $wrapper = function (Connection $connection) use ($callback): void {
+                $this->prestartDepth++;
+                try {
+                    $callback($connection);
+                } finally {
+                    $this->prestartDepth--;
+                }
+            };
+            $originals[] = [$wrapper, $callback];
+            $callbacks[$key] = $wrapper;
+        }
+        $boundary = function (): void {
+            if ($this->prestartDepth === 0) {
+                $this->beginAuthorized = $this->connection->transactionLevel() === $this->startingLevel
+                    && app('db.transactions')->getPendingTransactions()
+                        ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName()) === $this->parent;
+            }
+        };
+        $callbacks[] = $boundary;
+        $property->setValue($this->connection, $callbacks);
+        try {
+            $this->connection->beginTransaction();
+        } finally {
+            $registered = $property->getValue($this->connection);
+            foreach ($registered as $key => $callback) {
+                if ($callback === $boundary) {
+                    unset($registered[$key]);
+
+                    continue;
+                }
+                foreach ($originals as [$wrapper, $original]) {
+                    if ($callback === $wrapper) {
+                        $registered[$key] = $original;
+                        break;
+                    }
+                }
+            }
+            $property->setValue($this->connection, array_values($registered));
+        }
+    }
+
+    /** A retired nested helper cannot authorize rollback of a later caller-owned sibling. */
+    public function mayRollbackConnection(): bool
+    {
+        if (! $this->helperOwned) {
+            return $this->beginAuthorized && $this->startingLevel === 0;
+        }
+        if ($this->startingLevel === 0) {
+            return true;
+        }
+        $pending = app('db.transactions')->getPendingTransactions();
+        if (! $pending->contains(fn (DatabaseTransactionRecord $record): bool => $record === $this->record)) {
+            return false;
+        }
+        $current = $pending->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName());
+        for ($ancestor = $current; $ancestor !== null; $ancestor = $ancestor->parent) {
+            if ($ancestor === $this->record) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Superseded witnesses expire with their root: releasing an ancestor could discard the helper's later savepoint. */
     public function dispatch(mixed $event, mixed $payload = [], mixed $halt = false): mixed
     {
         if (! $this->dispatchingBeginning && $event instanceof TransactionBeginning && $event->connection === $this->connection) {
             $this->observed = true;
+            $this->helperOwned = false;
             $this->record = null;
             $this->pdo = null;
             $this->markerCreated = false;
@@ -78,6 +156,9 @@ final class UploadTransactionAttempt implements Dispatcher
             try {
                 $this->record = app('db.transactions')->getPendingTransactions()
                     ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName());
+                $this->helperOwned = $this->prestartDepth === 0
+                    && $this->record?->level === $this->startingLevel + 1
+                    && $this->record?->parent === $this->parent;
                 $this->root = $this->safety->root($this->connection);
                 $this->retainedBefore = $this->hasUnprotectedBeginning || $this->safety->mustRetain($this->root);
                 $this->safety->uncertain($this->root);
@@ -107,7 +188,7 @@ final class UploadTransactionAttempt implements Dispatcher
     /** Select the final non-listener begin only after its exact record and native witness survive return. */
     public function completedBeginning(): void
     {
-        if (! $this->markerCreated || $this->record === null
+        if (! $this->helperOwned || ! $this->markerCreated || $this->record === null
             || $this->connection->getRawPdo() !== $this->pdo
             || $this->record->level !== $this->startingLevel + 1
             || $this->record->parent !== $this->parent
@@ -127,10 +208,56 @@ final class UploadTransactionAttempt implements Dispatcher
     public function rollbackOriginal(): bool
     {
         try {
-            if (! $this->markerCreated || $this->connection->getRawPdo() !== $this->pdo || ! $this->pdo->inTransaction()) {
+            if (! $this->helperOwned || ! $this->markerCreated || $this->connection->getRawPdo() !== $this->pdo || ! $this->pdo->inTransaction()) {
                 return false;
             }
+            $manager = app('db.transactions');
+            $pending = $manager->getPendingTransactions();
+            $staged = $manager->getCommittedTransactions();
+            $isPending = $pending->contains(fn (DatabaseTransactionRecord $record): bool => $record === $this->record);
+            $isStaged = $staged->contains(fn (DatabaseTransactionRecord $record): bool => $record === $this->record);
+            if (! $isPending && (! $isStaged
+                || $this->connection->transactionLevel() !== $this->startingLevel
+                || $pending->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName()) !== $this->parent)) {
+                return false;
+            }
+            if ($isStaged) {
+                $afterHelper = false;
+                foreach ($staged as $record) {
+                    if ($record === $this->record) {
+                        $afterHelper = true;
+                    } elseif ($afterHelper && $record->connection === $this->record->connection) {
+                        $ancestor = $record->parent;
+                        while ($ancestor !== null && $ancestor !== $this->record) {
+                            $ancestor = $ancestor->parent;
+                        }
+                        if ($ancestor === null) {
+                            return false;
+                        }
+                    }
+                }
+            }
             $this->execute('ROLLBACK TO SAVEPOINT '.$this->marker);
+            if ($isStaged) {
+                $reverted = $staged->filter(function (DatabaseTransactionRecord $record): bool {
+                    if ($record->connection !== $this->record->connection) {
+                        return false;
+                    }
+                    for ($ancestor = $record; $ancestor !== null; $ancestor = $ancestor->parent) {
+                        if ($ancestor === $this->record) {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                });
+                // The public collection is live; remove exact records before invoking fallible rollback callbacks.
+                foreach ($reverted->keys() as $key) {
+                    $staged->forget($key);
+                }
+                $reverted->sortByDesc(fn (DatabaseTransactionRecord $record): int => $record->level)
+                    ->each(fn (DatabaseTransactionRecord $record) => $record->executeCallbacksForRollback());
+            }
             $this->execute('RELEASE SAVEPOINT '.$this->marker);
             $this->markerCreated = false;
 
@@ -178,6 +305,9 @@ final class UploadTransactionAttempt implements Dispatcher
     public function release(): void
     {
         try {
+            if (! $this->mayRollbackConnection() && $this->connection->transactionLevel() > $this->startingLevel) {
+                return;
+            }
             if ($this->markerCreated && $this->connection->getRawPdo() === $this->pdo && $this->pdo->inTransaction()) {
                 $this->execute('RELEASE SAVEPOINT '.$this->marker);
             }
