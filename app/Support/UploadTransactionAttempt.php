@@ -30,14 +30,25 @@ final class UploadTransactionAttempt implements Dispatcher
 
     private bool $beginningUncertain = true;
 
+    private bool $dispatchingBeginning = false;
+
+    private readonly int $startingLevel;
+
+    private readonly ?DatabaseTransactionRecord $parent;
+
     private readonly bool $hasUnprotectedBeginning;
 
-    private readonly string $marker;
+    private string $marker;
 
     private readonly ?Dispatcher $events;
 
     public function __construct(private readonly Connection $connection, private readonly UploadTransactionSafety $safety)
     {
+        $this->startingLevel = $connection->transactionLevel();
+        $this->parent = $this->startingLevel > 0
+            ? app('db.transactions')->getPendingTransactions()
+                ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $connection->getName())
+            : null;
         // Laravel exposes registration only; read the installed callback list without changing it.
         $callbacks = new ReflectionProperty(Connection::class, 'beforeStartingTransaction');
         $this->hasUnprotectedBeginning = $callbacks->getValue($connection) !== []
@@ -53,10 +64,17 @@ final class UploadTransactionAttempt implements Dispatcher
         $connection->setEventDispatcher($this);
     }
 
+    /** Superseded witnesses expire with their root: releasing an ancestor could discard the helper's later savepoint. */
     public function dispatch(mixed $event, mixed $payload = [], mixed $halt = false): mixed
     {
-        if (! $this->observed && $event instanceof TransactionBeginning && $event->connection === $this->connection) {
+        if (! $this->dispatchingBeginning && $event instanceof TransactionBeginning && $event->connection === $this->connection) {
             $this->observed = true;
+            $this->record = null;
+            $this->pdo = null;
+            $this->markerCreated = false;
+            $this->beginningUncertain = true;
+            $this->retainedBefore = true;
+            $this->failure = null;
             try {
                 $this->record = app('db.transactions')->getPendingTransactions()
                     ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName());
@@ -68,23 +86,34 @@ final class UploadTransactionAttempt implements Dispatcher
                     throw new RuntimeException('Native upload transaction continuity is unavailable.');
                 }
                 $this->pdo = $pdo;
+                $this->marker = 'ge_upload_'.bin2hex(random_bytes(16));
                 $this->createMarker();
                 $this->beginningUncertain = $this->hasUnprotectedBeginning;
             } catch (Throwable $exception) {
                 $this->failure = $exception;
+            }
+
+            $this->dispatchingBeginning = true;
+            try {
+                return $this->events?->dispatch($event, $payload, $halt);
+            } finally {
+                $this->dispatchingBeginning = false;
             }
         }
 
         return $this->events?->dispatch($event, $payload, $halt);
     }
 
-    /** Verify the exact begin record and native witness before running persistence. */
+    /** Select the final non-listener begin only after its exact record and native witness survive return. */
     public function completedBeginning(): void
     {
         if (! $this->markerCreated || $this->record === null
             || $this->connection->getRawPdo() !== $this->pdo
+            || $this->record->level !== $this->startingLevel + 1
+            || $this->record->parent !== $this->parent
             || $this->connection->transactionLevel() !== $this->record->level
-            || ! app('db.transactions')->getPendingTransactions()->contains(fn ($record): bool => $record === $this->record)) {
+            || app('db.transactions')->getPendingTransactions()
+                ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName()) !== $this->record) {
             throw new RuntimeException('Upload transaction begin outcome is uncertain.', previous: $this->failure);
         }
 
