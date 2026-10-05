@@ -7,10 +7,11 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseTransactionRecord;
 use Illuminate\Database\Events\TransactionBeginning;
 use PDO;
+use ReflectionProperty;
 use RuntimeException;
 use Throwable;
 
-/** A private native savepoint witnesses continuity before fallible begin listeners. */
+/** Pre-start uncertainty precedes the private native witness for fallible begin listeners. */
 final class UploadTransactionAttempt implements Dispatcher
 {
     public ?DatabaseTransactionRecord $root = null;
@@ -27,12 +28,26 @@ final class UploadTransactionAttempt implements Dispatcher
 
     private bool $markerCreated = false;
 
+    private bool $beginningUncertain = true;
+
+    private readonly bool $hasUnprotectedBeginning;
+
     private readonly string $marker;
 
     private readonly ?Dispatcher $events;
 
     public function __construct(private readonly Connection $connection, private readonly UploadTransactionSafety $safety)
     {
+        // Laravel exposes registration only; read the installed callback list without changing it.
+        $callbacks = new ReflectionProperty(Connection::class, 'beforeStartingTransaction');
+        $this->hasUnprotectedBeginning = $callbacks->getValue($connection) !== []
+            || ! $connection->getRawPdo() instanceof PDO;
+        if ($connection->transactionLevel() > 0) {
+            $this->root = $safety->root($connection);
+            if ($this->hasUnprotectedBeginning) {
+                $safety->uncertain($this->root);
+            }
+        }
         $this->marker = 'ge_upload_'.bin2hex(random_bytes(16));
         $this->events = $connection->getEventDispatcher();
         $connection->setEventDispatcher($this);
@@ -46,7 +61,7 @@ final class UploadTransactionAttempt implements Dispatcher
                 $this->record = app('db.transactions')->getPendingTransactions()
                     ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName());
                 $this->root = $this->safety->root($this->connection);
-                $this->retainedBefore = $this->safety->mustRetain($this->root);
+                $this->retainedBefore = $this->hasUnprotectedBeginning || $this->safety->mustRetain($this->root);
                 $this->safety->uncertain($this->root);
                 $pdo = $this->connection->getRawPdo();
                 if (! $pdo instanceof PDO || ! $pdo->inTransaction() || ! $this->connection->getQueryGrammar()->supportsSavepoints()) {
@@ -54,6 +69,7 @@ final class UploadTransactionAttempt implements Dispatcher
                 }
                 $this->pdo = $pdo;
                 $this->createMarker();
+                $this->beginningUncertain = $this->hasUnprotectedBeginning;
             } catch (Throwable $exception) {
                 $this->failure = $exception;
             }
@@ -102,6 +118,12 @@ final class UploadTransactionAttempt implements Dispatcher
         if ($this->root !== null && ! $this->retainedBefore) {
             $this->safety->confirmedRollback($this->root);
         }
+    }
+
+    /** A later savepoint cannot prove rollback of earlier pre-start effects. */
+    public function requiresBeginningRetention(): bool
+    {
+        return $this->beginningUncertain;
     }
 
     /** Cleanup an untracked replacement at a helper-owned root; this proves nothing about prior work. */

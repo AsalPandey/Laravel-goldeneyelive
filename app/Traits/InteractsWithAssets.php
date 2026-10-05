@@ -208,14 +208,15 @@ trait InteractsWithAssets
      */
     protected function persistWithUploadedAssets(Closure $callback, array $paths): mixed
     {
-        $connection = DB::connection();
-        $startingLevel = $connection->transactionLevel();
         $started = false;
         $committing = false;
-        $safety = app(UploadTransactionSafety::class);
         $root = null;
-        $attempt = $safety->beginAttempt($connection);
+        $attempt = null;
         try {
+            $connection = DB::connection();
+            $startingLevel = $connection->transactionLevel();
+            $safety = app(UploadTransactionSafety::class);
+            $attempt = $safety->beginAttempt($connection);
             try {
                 $connection->beginTransaction();
             } finally {
@@ -248,12 +249,22 @@ trait InteractsWithAssets
 
             return $result;
         } catch (Throwable $exception) {
+            if ($attempt === null) {
+                foreach ($paths as $path) {
+                    unset($this->ownedUploads[$path]);
+                }
+                $this->reportAssetCleanupFailure('Transaction setup outcome uncertain; uploads retained for reconciliation.', [
+                    'assets' => $paths, 'primary_exception' => $exception::class,
+                ]);
+
+                throw $exception;
+            }
             $root ??= $attempt->root;
             $provenRollback = $attempt->rollbackOriginal();
             $rollbackFailed = false;
             if ($provenRollback && ! $started) {
                 $attempt->restoreBeginningSafety();
-            } elseif ($provenRollback && $committing && $startingLevel === 0) {
+            } elseif ($provenRollback && $committing && $startingLevel === 0 && ! $attempt->requiresBeginningRetention()) {
                 $safety->confirmedRollback($root);
             } elseif (! $provenRollback && $root !== null) {
                 $safety->uncertain($root);
@@ -275,12 +286,10 @@ trait InteractsWithAssets
                         'primary_exception' => $exception::class,
                     ]);
                 }
-            } elseif (! $started && ! $attempt->observed) {
-                $this->compensateUploadedAssets($paths);
             } elseif (! $started && $provenRollback && $root !== null && ! $safety->mustRetain($root)) {
                 $this->compensateUploadedAssets($paths);
             }
-            if ($attempt->observed && (! $provenRollback || $rollbackFailed || (! $started && $root !== null && $safety->mustRetain($root)))) {
+            if ($attempt->requiresBeginningRetention() || ($attempt->observed && (! $provenRollback || $rollbackFailed || (! $started && $root !== null && $safety->mustRetain($root))))) {
                 $ownedPaths = false;
                 foreach ($paths as $path) {
                     $ownedPaths = $ownedPaths || isset($this->ownedUploads[$path]);
@@ -294,8 +303,8 @@ trait InteractsWithAssets
             }
             throw $exception;
         } finally {
-            $attempt->restoreDispatcher();
-            $attempt->release();
+            $attempt?->restoreDispatcher();
+            $attempt?->release();
         }
     }
 

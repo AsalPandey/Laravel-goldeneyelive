@@ -346,7 +346,7 @@ class Ge0r31TransactionBeginSafetyTest extends TestCase
         $this->assertSame($primary, $caught);
         $this->assertSame($stage === 'ambiguous' ? 'After' : 'Before', $notice->fresh()->title);
         $this->assertSame($stage === 'ambiguous' ? 2 : 1, $notice->fresh()->display_version);
-        $this->assertSame($stage === 'ambiguous', File::exists(public_path($path)));
+        $this->assertSame(in_array($stage, ['before', 'ambiguous'], true), File::exists(public_path($path)));
         $this->assertSame([], $harness->owned());
         $this->assertIdle();
     }
