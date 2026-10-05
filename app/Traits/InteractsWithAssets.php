@@ -264,7 +264,7 @@ trait InteractsWithAssets
             $rollbackFailed = false;
             if ($provenRollback && ! $started) {
                 $attempt->restoreBeginningSafety();
-            } elseif ($provenRollback && $committing && $startingLevel === 0 && ! $attempt->requiresBeginningRetention()) {
+            } elseif ($provenRollback && $attempt->mayCompensateAfterRollback() && $committing && $startingLevel === 0 && ! $attempt->requiresBeginningRetention()) {
                 $safety->confirmedRollback($root);
             } elseif (! $provenRollback && $root !== null) {
                 $safety->uncertain($root);
@@ -276,7 +276,7 @@ trait InteractsWithAssets
                     } else {
                         $attempt->rollbackUntrackedReplacement();
                     }
-                    if ($provenRollback && $root !== null && ! $safety->mustRetain($root)) {
+                    if ($provenRollback && $attempt->mayCompensateAfterRollback() && $root !== null && ! $safety->mustRetain($root)) {
                         $this->compensateUploadedAssets($paths);
                     }
                 } catch (Throwable $rollbackFailure) {
@@ -286,7 +286,7 @@ trait InteractsWithAssets
                         'primary_exception' => $exception::class,
                     ]);
                 }
-            } elseif (! $started && $provenRollback && $root !== null && ! $safety->mustRetain($root)) {
+            } elseif (! $started && $provenRollback && $attempt->mayCompensateAfterRollback() && $root !== null && ! $safety->mustRetain($root)) {
                 $this->compensateUploadedAssets($paths);
             }
             if ($attempt->requiresBeginningRetention() || ($attempt->observed && (! $provenRollback || $rollbackFailed || (! $started && $root !== null && $safety->mustRetain($root))))) {
@@ -296,9 +296,13 @@ trait InteractsWithAssets
                     unset($this->ownedUploads[$path]);
                 }
                 if ($ownedPaths && ! $rollbackFailed) {
-                    $this->reportAssetCleanupFailure('Transaction begin outcome uncertain; uploads retained for reconciliation.', [
-                        'assets' => $paths, 'primary_exception' => $exception::class,
-                    ]);
+                    $this->reportAssetCleanupFailure($attempt->mayCompensateAfterRollback()
+                        ? 'Transaction begin outcome uncertain; uploads retained for reconciliation.'
+                        : 'Rollback callbacks may have created new work; uploads retained for reconciliation.', [
+                            'assets' => $paths, 'primary_exception' => $exception::class,
+                            'rollback_callback_state_changed' => $attempt->rollbackCallbacksChangedTransactionState(),
+                            'rollback_callback_exception' => $attempt->failure === null ? null : $attempt->failure::class,
+                        ]);
                 }
             }
             throw $exception;

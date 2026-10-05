@@ -38,6 +38,10 @@ final class UploadTransactionAttempt implements Dispatcher
 
     private bool $beginAuthorized = false;
 
+    private bool $rollbackCallbacksRan = false;
+
+    private ?bool $rollbackCallbackStateChanged = null;
+
     private readonly int $startingLevel;
 
     private readonly ?DatabaseTransactionRecord $parent;
@@ -255,11 +259,24 @@ final class UploadTransactionAttempt implements Dispatcher
                 foreach ($reverted->keys() as $key) {
                     $staged->forget($key);
                 }
-                $reverted->sortByDesc(fn (DatabaseTransactionRecord $record): int => $record->level)
-                    ->each(fn (DatabaseTransactionRecord $record) => $record->executeCallbacksForRollback());
+                if ($reverted->contains(fn (DatabaseTransactionRecord $record): bool => $record->getCallbacksForRollback() !== [])) {
+                    $this->rollbackCallbacksRan = true;
+                    $this->safety->uncertain($this->root);
+                    $before = $this->rollbackCallbackState();
+                    try {
+                        $reverted->sortByDesc(fn (DatabaseTransactionRecord $record): int => $record->level)
+                            ->each(fn (DatabaseTransactionRecord $record) => $record->executeCallbacksForRollback());
+                    } catch (Throwable $exception) {
+                        $this->failure = $exception;
+                    } finally {
+                        $this->rollbackCallbackStateChanged = $before !== $this->rollbackCallbackState();
+                    }
+                }
             }
-            $this->execute('RELEASE SAVEPOINT '.$this->marker);
-            $this->markerCreated = false;
+            if ($this->mayCompensateAfterRollback()) {
+                $this->execute('RELEASE SAVEPOINT '.$this->marker);
+                $this->markerCreated = false;
+            }
 
             return true;
         } catch (Throwable $exception) {
@@ -271,15 +288,47 @@ final class UploadTransactionAttempt implements Dispatcher
 
     public function restoreBeginningSafety(): void
     {
-        if ($this->root !== null && ! $this->retainedBefore) {
+        if ($this->mayCompensateAfterRollback() && $this->root !== null && ! $this->retainedBefore) {
             $this->safety->confirmedRollback($this->root);
         }
+    }
+
+    /** Equal bookkeeping cannot exclude direct SQL or native savepoints created by callbacks. */
+    public function mayCompensateAfterRollback(): bool
+    {
+        return ! $this->rollbackCallbacksRan;
+    }
+
+    public function rollbackCallbacksChangedTransactionState(): ?bool
+    {
+        return $this->rollbackCallbackStateChanged;
+    }
+
+    /**
+     * @return array{level: int, pdo: mixed, native: bool, helper_pending: bool, helper_staged: bool,
+     *     pending: list<array{record: DatabaseTransactionRecord, parent: ?DatabaseTransactionRecord, level: int}>,
+     *     staged: list<array{record: DatabaseTransactionRecord, parent: ?DatabaseTransactionRecord, level: int}>}
+     */
+    private function rollbackCallbackState(): array
+    {
+        $manager = app('db.transactions');
+        $pending = $manager->getPendingTransactions()->filter(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName());
+        $staged = $manager->getCommittedTransactions()->filter(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName());
+        $identity = static fn (DatabaseTransactionRecord $record): array => ['record' => $record, 'parent' => $record->parent, 'level' => $record->level];
+        $pdo = $this->connection->getRawPdo();
+
+        return [
+            'level' => $this->connection->transactionLevel(), 'pdo' => $pdo, 'native' => $pdo instanceof PDO && $pdo->inTransaction(),
+            'helper_pending' => $pending->contains(fn (DatabaseTransactionRecord $record): bool => $record === $this->record),
+            'helper_staged' => $staged->contains(fn (DatabaseTransactionRecord $record): bool => $record === $this->record),
+            'pending' => $pending->map($identity)->values()->all(), 'staged' => $staged->map($identity)->values()->all(),
+        ];
     }
 
     /** A later savepoint cannot prove rollback of earlier pre-start effects. */
     public function requiresBeginningRetention(): bool
     {
-        return $this->beginningUncertain;
+        return $this->beginningUncertain || $this->rollbackCallbacksRan;
     }
 
     /** Cleanup an untracked replacement at a helper-owned root; this proves nothing about prior work. */
@@ -305,7 +354,7 @@ final class UploadTransactionAttempt implements Dispatcher
     public function release(): void
     {
         try {
-            if (! $this->mayRollbackConnection() && $this->connection->transactionLevel() > $this->startingLevel) {
+            if (! $this->mayCompensateAfterRollback() || (! $this->mayRollbackConnection() && $this->connection->transactionLevel() > $this->startingLevel)) {
                 return;
             }
             if ($this->markerCreated && $this->connection->getRawPdo() === $this->pdo && $this->pdo->inTransaction()) {

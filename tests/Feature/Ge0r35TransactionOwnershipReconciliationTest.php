@@ -305,11 +305,7 @@ class Ge0r35TransactionOwnershipReconciliationTest extends TestCase
         $this->assertSame('Before', $notice->fresh()->title);
         $this->assertNull($notice->fresh()->image);
         $this->assertSame(5, $notice->fresh()->display_version);
-        if (! $rollbackThrows) {
-            $this->assertFileDoesNotExist(public_path($path));
-        } else {
-            $this->assertSame($this->bytes, File::get(public_path($path)));
-        }
+        $this->assertSame($this->bytes, File::get(public_path($path)), 'Rollback callback execution invalidates destructive compensation proof.');
         $this->assertSame(0, $counts['callerRollback']);
         $this->assertRetired($dispatcher);
         if ($other !== null) {
