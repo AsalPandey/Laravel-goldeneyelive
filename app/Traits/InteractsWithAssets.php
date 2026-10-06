@@ -225,7 +225,7 @@ trait InteractsWithAssets
             $attempt->completedBeginning();
             $started = true;
             $root = $attempt->root;
-            $connection->afterRollBack(function () use ($paths, $safety, $root): void {
+            $connection->afterRollBack($safety->compensationCallback(function () use ($paths, $safety, $root): void {
                 if (! $safety->mustRetain($root)) {
                     $this->compensateUploadedAssets($paths);
                 } else {
@@ -236,13 +236,14 @@ trait InteractsWithAssets
                         unset($this->ownedUploads[$path]);
                     }
                 }
-            });
+            }));
             $connection->afterCommit(function () use ($paths): void {
                 foreach ($paths as $path) {
                     unset($this->ownedUploads[$path]);
                 }
             });
             $result = $callback();
+            $attempt->confirmCommitOwnership();
             $committing = true;
             $safety->committing($connection);
             $connection->commit();
@@ -272,7 +273,7 @@ trait InteractsWithAssets
             if ($attempt->mayRollbackConnection() && ($connection->transactionLevel() > $startingLevel || ($startingLevel === 0 && ! $started && $attempt->observed))) {
                 try {
                     if ($connection->transactionLevel() > $startingLevel) {
-                        $connection->rollBack($startingLevel);
+                        $attempt->rollbackPending();
                     } else {
                         $attempt->rollbackUntrackedReplacement();
                     }

@@ -6,6 +6,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseTransactionRecord;
 use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Database\Events\TransactionRolledBack;
 use PDO;
 use ReflectionProperty;
 use RuntimeException;
@@ -39,6 +40,15 @@ final class UploadTransactionAttempt implements Dispatcher
     private bool $beginAuthorized = false;
 
     private bool $rollbackCallbacksRan = false;
+
+    private bool $descendantCallbacksRan = false;
+
+    private bool $retiringPending = false;
+
+    private ?Dispatcher $rollbackEvents = null;
+
+    /** @var list<array{event: mixed, payload: mixed, halt: mixed}> */
+    private array $delayedRollbackEvents = [];
 
     private ?bool $rollbackCallbackStateChanged = null;
 
@@ -125,6 +135,9 @@ final class UploadTransactionAttempt implements Dispatcher
     /** A retired nested helper cannot authorize rollback of a later caller-owned sibling. */
     public function mayRollbackConnection(): bool
     {
+        if ($this->descendantCallbacksRan) {
+            return false;
+        }
         if (! $this->helperOwned) {
             return $this->beginAuthorized && $this->startingLevel === 0;
         }
@@ -148,6 +161,15 @@ final class UploadTransactionAttempt implements Dispatcher
     /** Superseded witnesses expire with their root: releasing an ancestor could discard the helper's later savepoint. */
     public function dispatch(mixed $event, mixed $payload = [], mixed $halt = false): mixed
     {
+        if ($this->retiringPending) {
+            if ($event instanceof TransactionRolledBack && $event->connection === $this->connection) {
+                $this->delayedRollbackEvents[] = compact('event', 'payload', 'halt');
+
+                return null;
+            }
+
+            return $this->rollbackEvents?->dispatch($event, $payload, $halt);
+        }
         if (! $this->dispatchingBeginning && $event instanceof TransactionBeginning && $event->connection === $this->connection) {
             $this->observed = true;
             $this->helperOwned = false;
@@ -202,7 +224,11 @@ final class UploadTransactionAttempt implements Dispatcher
             throw new RuntimeException('Upload transaction begin outcome is uncertain.', previous: $this->failure);
         }
 
-        $this->execute('RELEASE SAVEPOINT '.$this->marker);
+        if ($this->descendantCallbacksRan) {
+            $this->marker = 'ge_upload_'.bin2hex(random_bytes(16));
+        } else {
+            $this->execute('RELEASE SAVEPOINT '.$this->marker);
+        }
         $this->markerCreated = false;
         $this->createMarker();
         $this->restoreBeginningSafety();
@@ -212,7 +238,7 @@ final class UploadTransactionAttempt implements Dispatcher
     public function rollbackOriginal(): bool
     {
         try {
-            if (! $this->helperOwned || ! $this->markerCreated || $this->connection->getRawPdo() !== $this->pdo || ! $this->pdo->inTransaction()) {
+            if ($this->descendantCallbacksRan || ! $this->helperOwned || ! $this->markerCreated || $this->connection->getRawPdo() !== $this->pdo || ! $this->pdo->inTransaction()) {
                 return false;
             }
             $manager = app('db.transactions');
@@ -259,18 +285,11 @@ final class UploadTransactionAttempt implements Dispatcher
                 foreach ($reverted->keys() as $key) {
                     $staged->forget($key);
                 }
-                if ($reverted->contains(fn (DatabaseTransactionRecord $record): bool => $record->getCallbacksForRollback() !== [])) {
-                    $this->rollbackCallbacksRan = true;
-                    $this->safety->uncertain($this->root);
-                    $before = $this->rollbackCallbackState();
-                    try {
-                        $reverted->sortByDesc(fn (DatabaseTransactionRecord $record): int => $record->level)
-                            ->each(fn (DatabaseTransactionRecord $record) => $record->executeCallbacksForRollback());
-                    } catch (Throwable $exception) {
-                        $this->failure = $exception;
-                    } finally {
-                        $this->rollbackCallbackStateChanged = $before !== $this->rollbackCallbackState();
-                    }
+                try {
+                    $this->executeRollbackCallbacks($reverted->sortByDesc(fn (DatabaseTransactionRecord $record): int => $record->level)
+                        ->flatMap(fn (DatabaseTransactionRecord $record): array => $record->getCallbacksForRollback())->all());
+                } catch (Throwable $exception) {
+                    $this->failure = $exception;
                 }
             }
             if ($this->mayCompensateAfterRollback()) {
@@ -296,7 +315,129 @@ final class UploadTransactionAttempt implements Dispatcher
     /** Equal bookkeeping cannot exclude direct SQL or native savepoints created by callbacks. */
     public function mayCompensateAfterRollback(): bool
     {
-        return ! $this->rollbackCallbacksRan;
+        return ! $this->rollbackCallbacksRan && ! $this->descendantCallbacksRan;
+    }
+
+    public function descendantRollbackCallbacks(): void
+    {
+        $this->descendantCallbacksRan = true;
+        if ($this->root !== null) {
+            $this->safety->uncertain($this->root);
+        }
+    }
+
+    /** Reentrant persistence callbacks must not make an ancestor commit their pending child. */
+    public function confirmCommitOwnership(): void
+    {
+        if ($this->descendantCallbacksRan && ($this->connection->transactionLevel() !== $this->record?->level
+            || app('db.transactions')->getPendingTransactions()
+                ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName()) !== $this->record)) {
+            throw new RuntimeException('Reentrant upload transaction commit ownership is uncertain.');
+        }
+    }
+
+    /** Retire the actual framework records before callbacks may create replacement transactions. */
+    public function rollbackPending(): void
+    {
+        $manager = app('db.transactions');
+        $current = $manager->getPendingTransactions()
+            ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName());
+        $staged = $manager->getCommittedTransactions()
+            ->filter(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName());
+        $records = [];
+        if ($this->startingLevel === 0) {
+            $records = $staged->all();
+            for ($record = $current; $record !== null; $record = $record->parent) {
+                $records[] = $record;
+            }
+            $records = collect($records)->sortByDesc(fn (DatabaseTransactionRecord $record): int => $record->level)->values()->all();
+        } else {
+            $descendants = function (DatabaseTransactionRecord $parent) use (&$descendants, &$records, $staged): void {
+                $children = $staged->filter(fn (DatabaseTransactionRecord $record): bool => $record->parent === $parent);
+                foreach ($children as $child) {
+                    $descendants($child);
+                }
+                foreach ($children as $child) {
+                    $records[] = $child;
+                }
+            };
+            for ($record = $current; $record !== null && $record->level > $this->startingLevel; $record = $record->parent) {
+                $descendants($record);
+                $records[] = $record;
+            }
+        }
+        $property = new ReflectionProperty(DatabaseTransactionRecord::class, 'callbacksForRollback');
+        $detached = [];
+        $callbacks = [];
+        foreach ($records as $record) {
+            $registered = $record->getCallbacksForRollback();
+            $detached[] = [$record, $registered];
+            array_push($callbacks, ...$registered);
+            $property->setValue($record, []);
+        }
+        $delegate = $this->connection->getEventDispatcher();
+        $this->rollbackEvents = $delegate;
+        $this->retiringPending = true;
+        $this->delayedRollbackEvents = [];
+        $this->connection->setEventDispatcher($this);
+        try {
+            $this->connection->rollBack($this->startingLevel);
+        } catch (Throwable $exception) {
+            foreach ($detached as [$record, $registered]) {
+                if ($manager->getPendingTransactions()->contains(fn (DatabaseTransactionRecord $tracked): bool => $tracked === $record)
+                    || $manager->getCommittedTransactions()->contains(fn (DatabaseTransactionRecord $tracked): bool => $tracked === $record)) {
+                    $property->setValue($record, $registered);
+                }
+            }
+            throw $exception;
+        } finally {
+            $this->retiringPending = false;
+            if ($this->connection->getEventDispatcher() === $this) {
+                if ($delegate === null) {
+                    $this->connection->unsetEventDispatcher();
+                } else {
+                    $this->connection->setEventDispatcher($delegate);
+                }
+            }
+            $this->rollbackEvents = null;
+        }
+        $events = $this->delayedRollbackEvents;
+        $this->delayedRollbackEvents = [];
+        $this->executeRollbackCallbacks($callbacks);
+        foreach ($events as $event) {
+            $delegate?->dispatch($event['event'], $event['payload'], $event['halt']);
+        }
+    }
+
+    /**
+     * Mark the entire batch before even an earlier internal compensation callback runs.
+     *
+     * @param  list<callable>  $callbacks
+     */
+    private function executeRollbackCallbacks(array $callbacks): void
+    {
+        if ($callbacks === []) {
+            return;
+        }
+        foreach ($callbacks as $callback) {
+            if (! $this->safety->isCompensationCallback($callback)) {
+                $this->rollbackCallbacksRan = true;
+                $this->safety->uncertain($this->root);
+                $this->safety->rollbackCallbacks($this->connection, $this);
+                break;
+            }
+        }
+        $before = $this->rollbackCallbackState();
+        try {
+            foreach ($callbacks as $callback) {
+                $callback();
+            }
+        } catch (Throwable $exception) {
+            $this->failure = $exception;
+            throw $exception;
+        } finally {
+            $this->rollbackCallbackStateChanged = $before !== $this->rollbackCallbackState();
+        }
     }
 
     public function rollbackCallbacksChangedTransactionState(): ?bool
@@ -328,7 +469,7 @@ final class UploadTransactionAttempt implements Dispatcher
     /** A later savepoint cannot prove rollback of earlier pre-start effects. */
     public function requiresBeginningRetention(): bool
     {
-        return $this->beginningUncertain || $this->rollbackCallbacksRan;
+        return $this->beginningUncertain || ! $this->mayCompensateAfterRollback();
     }
 
     /** Cleanup an untracked replacement at a helper-owned root; this proves nothing about prior work. */
@@ -362,6 +503,8 @@ final class UploadTransactionAttempt implements Dispatcher
             }
         } catch (Throwable) {
             // An absent/failed marker must never displace the persistence outcome.
+        } finally {
+            $this->safety->finishAttempt($this->connection, $this);
         }
     }
 

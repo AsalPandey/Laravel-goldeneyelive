@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Closure;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseTransactionRecord;
@@ -13,14 +14,59 @@ final class UploadTransactionSafety
     /** @var WeakMap<DatabaseTransactionRecord, bool> */
     private WeakMap $roots;
 
+    /** @var WeakMap<Connection, list<UploadTransactionAttempt>> */
+    private WeakMap $attempts;
+
+    /** @var WeakMap<Closure, true> */
+    private WeakMap $compensationCallbacks;
+
     public function __construct()
     {
         $this->roots = new WeakMap;
+        $this->attempts = new WeakMap;
+        $this->compensationCallbacks = new WeakMap;
     }
 
     public function beginAttempt(Connection $connection): UploadTransactionAttempt
     {
-        return new UploadTransactionAttempt($connection, $this);
+        $attempt = new UploadTransactionAttempt($connection, $this);
+        $this->attempts[$connection] = [...($this->attempts[$connection] ?? []), $attempt];
+
+        return $attempt;
+    }
+
+    public function compensationCallback(Closure $callback): Closure
+    {
+        $this->compensationCallbacks[$callback] = true;
+
+        return $callback;
+    }
+
+    public function isCompensationCallback(callable $callback): bool
+    {
+        return $callback instanceof Closure && isset($this->compensationCallbacks[$callback]);
+    }
+
+    /** Arbitrary descendant callbacks invalidate older ancestor rollback and release boundaries. */
+    public function rollbackCallbacks(Connection $connection, UploadTransactionAttempt $attempt): void
+    {
+        foreach ($this->attempts[$connection] ?? [] as $ancestor) {
+            if ($ancestor === $attempt) {
+                break;
+            }
+            $ancestor->descendantRollbackCallbacks();
+        }
+    }
+
+    public function finishAttempt(Connection $connection, UploadTransactionAttempt $attempt): void
+    {
+        $remaining = array_values(array_filter($this->attempts[$connection] ?? [],
+            static fn (UploadTransactionAttempt $active): bool => $active !== $attempt));
+        if ($remaining === []) {
+            unset($this->attempts[$connection]);
+        } else {
+            $this->attempts[$connection] = $remaining;
+        }
     }
 
     public function uncertain(DatabaseTransactionRecord $root): void
