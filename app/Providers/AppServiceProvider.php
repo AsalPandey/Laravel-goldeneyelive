@@ -3,7 +3,11 @@
 namespace App\Providers;
 
 use App\Support\UploadTransactionSafety;
+use App\Support\UploadTransactionSqliteConnection;
+use App\Support\UploadTransactionSqliteConnector;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Events\TransactionCommitting;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Date;
@@ -11,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use PDO;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,7 +24,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind('db.connector.sqlite', UploadTransactionSqliteConnector::class);
+        Connection::resolverFor('sqlite', static fn (PDO|Closure $pdo, string $database, string $prefix, array $config): UploadTransactionSqliteConnection => new UploadTransactionSqliteConnection($pdo, $database, $prefix, $config));
     }
 
     /**

@@ -247,7 +247,7 @@ trait InteractsWithAssets
             $attempt->confirmCommitOwnership();
             $committing = true;
             $safety->committing($connection);
-            $connection->commit();
+            $attempt->commit();
 
             return $result;
         } catch (Throwable $exception) {

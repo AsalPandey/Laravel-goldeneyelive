@@ -25,6 +25,11 @@ final class UploadRollbackTransactionsManager extends DatabaseTransactionsManage
 
     public function commit(mixed $connection, mixed $levelBeingCommitted, mixed $newTransactionLevel): mixed
     {
+        $pdo = $this->connection->getRawPdo();
+        if ($connection === $this->connection->getName() && $pdo instanceof TracksUploadTransactionContinuity) {
+            $pdo->completedNativeCommit($this->connection, (int) $levelBeingCommitted, (int) $newTransactionLevel);
+        }
+
         return $this->manager->commit($connection, $levelBeingCommitted, $newTransactionLevel);
     }
 

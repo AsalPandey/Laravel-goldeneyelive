@@ -5,7 +5,9 @@ namespace App\Support;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseTransactionRecord;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Database\Events\TransactionCommitting;
 use Illuminate\Database\Events\TransactionRolledBack;
 use PDO;
 use ReflectionProperty;
@@ -23,7 +25,23 @@ final class UploadTransactionAttempt implements Dispatcher
 
     private ?DatabaseTransactionRecord $record = null;
 
+    private ?DatabaseTransactionsManager $manager = null;
+
     private ?PDO $pdo = null;
+
+    private ?int $nativeGeneration = null;
+
+    private bool $guardingCommit = false;
+
+    private bool $expectsRootCommit = false;
+
+    private bool $commitBoundaryPassed = false;
+
+    private bool $nativeGuardActive = false;
+
+    private bool $commitCompleted = false;
+
+    private ?Dispatcher $commitEvents = null;
 
     private bool $retainedBefore = true;
 
@@ -163,6 +181,39 @@ final class UploadTransactionAttempt implements Dispatcher
     /** Superseded witnesses expire with their root: releasing an ancestor could discard the helper's later savepoint. */
     public function dispatch(mixed $event, mixed $payload = [], mixed $halt = false): mixed
     {
+        if ($this->guardingCommit) {
+            $ownsBoundary = $this->expectsRootCommit && ! $this->commitBoundaryPassed
+                && $event instanceof TransactionCommitting && $event->connection === $this->connection;
+            $competingBoundary = $this->nativeGuardActive && $this->commitBoundaryPassed
+                && $event instanceof TransactionCommitting && $event->connection === $this->connection;
+            try {
+                $result = $this->commitEvents?->dispatch($event, $payload, $halt);
+            } catch (Throwable $primary) {
+                if ($ownsBoundary || $competingBoundary) {
+                    try {
+                        $this->protectFailedCommit();
+                    } catch (Throwable) {
+                        // Mark lost ownership without replacing the listener's original exception.
+                    }
+                }
+                throw $primary;
+            }
+            if ($competingBoundary) {
+                $this->rejectCommit('Reentrant upload transaction commit ownership is uncertain.');
+            }
+            if ($ownsBoundary) {
+                $this->confirmCommitOwnership();
+                if (! $this->connection instanceof UploadTransactionSqliteConnection) {
+                    $this->rejectCommit('Upload transaction native continuity is unavailable.');
+                }
+                $this->connection->protectNativeCommit($this);
+                $this->pdo->protectNativeCommit($this);
+                $this->nativeGuardActive = true;
+                $this->commitBoundaryPassed = true;
+            }
+
+            return $result;
+        }
         if ($this->retiringPending) {
             if ($event instanceof TransactionRolledBack && $event->connection === $this->connection) {
                 $this->delayedRollbackEvents[] = compact('event', 'payload', 'halt');
@@ -182,7 +233,8 @@ final class UploadTransactionAttempt implements Dispatcher
             $this->retainedBefore = true;
             $this->failure = null;
             try {
-                $this->record = app('db.transactions')->getPendingTransactions()
+                $this->manager = app('db.transactions');
+                $this->record = $this->manager->getPendingTransactions()
                     ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName());
                 $this->helperOwned = $this->prestartDepth === 0
                     && $this->record?->level === $this->startingLevel + 1
@@ -195,6 +247,7 @@ final class UploadTransactionAttempt implements Dispatcher
                     throw new RuntimeException('Native upload transaction continuity is unavailable.');
                 }
                 $this->pdo = $pdo;
+                $this->nativeGeneration = $pdo instanceof TracksUploadTransactionContinuity ? $pdo->nativeTransactionGeneration() : null;
                 $this->marker = 'ge_upload_'.bin2hex(random_bytes(16));
                 $this->createMarker();
                 $this->beginningUncertain = $this->hasUnprotectedBeginning;
@@ -346,19 +399,123 @@ final class UploadTransactionAttempt implements Dispatcher
     /** Reentrant persistence callbacks must not make an ancestor commit their pending child. */
     public function confirmCommitOwnership(): void
     {
-        if (! $this->helperOwned || $this->record === null || $this->record->parent !== $this->parent
+        $this->confirmFrameworkOwnership();
+        if (! $this->pdo instanceof TracksUploadTransactionContinuity || $this->nativeGeneration === null) {
+            $this->rejectCommit('Upload transaction native continuity is unavailable.');
+        }
+        if ($this->connection->getRawPdo() !== $this->pdo || ! $this->pdo->inTransaction()
+            || $this->pdo->nativeTransactionGeneration() !== $this->nativeGeneration) {
+            $this->rejectCommit('Upload transaction native continuity is uncertain.');
+        }
+    }
+
+    private function confirmFrameworkOwnership(): void
+    {
+        $installed = (new ReflectionProperty(Connection::class, 'transactionsManager'))->getValue($this->connection);
+        if ($installed instanceof UploadRollbackTransactionsManager) {
+            $installed = $installed->underlyingManager();
+        }
+        if ($this->manager === null || $installed !== $this->manager || app('db.transactions') !== $this->manager
+            || ! $this->helperOwned || $this->record === null || $this->record->parent !== $this->parent
             || $this->record->level !== $this->startingLevel + 1
             || $this->record->connection !== $this->connection->getName()
-            || $this->connection->getRawPdo() !== $this->pdo || ! $this->pdo?->inTransaction()
             || $this->connection->transactionLevel() !== $this->record->level
             || app('db.transactions')->getPendingTransactions()
                 ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName()) !== $this->record) {
-            $this->commitOwnershipLost = true;
-            if ($this->root !== null) {
-                $this->safety->uncertain($this->root);
-            }
-            throw new RuntimeException('Reentrant upload transaction commit ownership is uncertain.');
+            $this->rejectCommit('Reentrant upload transaction commit ownership is uncertain.');
         }
+    }
+
+    /** Preserve prior throw-path retirement of an exact record when no native work remains. */
+    private function protectFailedCommit(): void
+    {
+        $this->confirmFrameworkOwnership();
+        if ($this->connection->getRawPdo() !== $this->pdo || $this->pdo?->inTransaction()) {
+            $this->confirmCommitOwnership();
+        } elseif ($this->root !== null) {
+            $this->safety->uncertain($this->root);
+        }
+    }
+
+    /** Gate the real dispatcher return immediately before Laravel's irreversible root commit. */
+    public function commit(): void
+    {
+        $this->confirmCommitOwnership();
+        $delegate = $this->connection->getEventDispatcher();
+        $this->commitEvents = $delegate;
+        $this->guardingCommit = true;
+        $this->expectsRootCommit = $this->record->level === 1;
+        $this->commitBoundaryPassed = false;
+        $this->connection->setEventDispatcher($this);
+        try {
+            $this->connection->commit();
+            $this->commitCompleted = true;
+        } catch (Throwable $primary) {
+            if ($this->nativeGuardActive) {
+                try {
+                    $this->protectFailedCommit();
+                } catch (Throwable) {
+                    // A late return-value destructor must not replace the original failure.
+                }
+            }
+            throw $primary;
+        } finally {
+            if ($this->connection instanceof UploadTransactionSqliteConnection) {
+                $this->connection->retireNativeCommit($this);
+            }
+            if ($this->pdo instanceof TracksUploadTransactionContinuity) {
+                $this->pdo->retireNativeCommit($this);
+            }
+            $this->nativeGuardActive = false;
+            $this->guardingCommit = false;
+            $this->expectsRootCommit = false;
+            $this->commitBoundaryPassed = false;
+            $this->commitEvents = null;
+            if ($this->connection->getEventDispatcher() === $this) {
+                if ($delegate === null) {
+                    $this->connection->unsetEventDispatcher();
+                } else {
+                    $this->connection->setEventDispatcher($delegate);
+                }
+            }
+        }
+    }
+
+    /** The connector's atomic failed COMMIT cannot start a replacement root by itself. */
+    public function failedNativeCommit(): void
+    {
+        try {
+            if ($this->nativeGuardActive && $this->connection->getRawPdo() === $this->pdo
+                && $this->pdo->inTransaction() && $this->pdo->nativeTransactionGeneration() === $this->nativeGeneration + 1) {
+                $this->confirmFrameworkOwnership();
+                $this->nativeGeneration = $this->pdo->nativeTransactionGeneration();
+            }
+        } catch (Throwable) {
+            // Preserve the driver's original failure while marking any ownership loss.
+        }
+    }
+
+    /** The installed manager reaches this checkpoint after native commit, before application callbacks. */
+    public function completedNativeCommit(Connection $connection, int $levelBeingCommitted, int $newLevel): void
+    {
+        if ($this->nativeGuardActive && $connection === $this->connection && $levelBeingCommitted === 1 && $newLevel === 0
+            && $this->connection->getRawPdo() === $this->pdo && ! $this->pdo->inTransaction()
+            && $this->pdo->nativeTransactionGeneration() === $this->nativeGeneration + 1
+            && app('db.transactions') === $this->manager
+            && $this->manager->getPendingTransactions()->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $connection->getName()) === $this->record) {
+            $this->pdo->retireNativeCommit($this);
+            $this->connection->retireNativeCommit($this);
+            $this->nativeGuardActive = false;
+        }
+    }
+
+    private function rejectCommit(string $message): never
+    {
+        $this->commitOwnershipLost = true;
+        if ($this->root !== null) {
+            $this->safety->uncertain($this->root);
+        }
+        throw new RuntimeException($message);
     }
 
     /** Retire the actual framework records before callbacks may create replacement transactions. */
@@ -523,7 +680,7 @@ final class UploadTransactionAttempt implements Dispatcher
     public function release(): void
     {
         try {
-            if (! $this->mayCompensateAfterRollback() || (! $this->mayRollbackConnection() && $this->connection->transactionLevel() > $this->startingLevel)) {
+            if ($this->commitCompleted || ! $this->mayCompensateAfterRollback() || (! $this->mayRollbackConnection() && $this->connection->transactionLevel() > $this->startingLevel)) {
                 return;
             }
             if ($this->markerCreated && $this->connection->getRawPdo() === $this->pdo && $this->pdo->inTransaction()) {
