@@ -4,8 +4,14 @@ namespace App\Support;
 
 use Closure;
 use Illuminate\Container\Attributes\Scoped;
+use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseTransactionRecord;
+use Illuminate\Database\DatabaseTransactionsManager;
+use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Events\Dispatcher;
+use ReflectionProperty;
+use Throwable;
 use WeakMap;
 
 #[Scoped]
@@ -29,6 +35,10 @@ final class UploadTransactionSafety
 
     public function beginAttempt(Connection $connection): UploadTransactionAttempt
     {
+        $manager = (new ReflectionProperty(Connection::class, 'transactionsManager'))->getValue($connection);
+        if ($manager instanceof DatabaseTransactionsManager && ! $manager instanceof UploadRollbackTransactionsManager) {
+            $connection->setTransactionManager(new UploadRollbackTransactionsManager($manager, $connection));
+        }
         $attempt = new UploadTransactionAttempt($connection, $this);
         $this->attempts[$connection] = [...($this->attempts[$connection] ?? []), $attempt];
 
@@ -45,6 +55,72 @@ final class UploadTransactionSafety
     public function isCompensationCallback(callable $callback): bool
     {
         return $callback instanceof Closure && isset($this->compensationCallbacks[$callback]);
+    }
+
+    /**
+     * Inspect the whole original root before an earlier internal callback can delete bytes.
+     * Detached helper batches supply their callbacks because framework retirement removes records.
+     *
+     * @param  list<callable>  $callbacks
+     */
+    public function protectRollback(Connection $connection, DatabaseTransactionRecord $root, array $callbacks = [], ?UploadTransactionAttempt $attempt = null): bool
+    {
+        try {
+            $manager = (new ReflectionProperty(Connection::class, 'transactionsManager'))->getValue($connection);
+            if ($manager instanceof UploadRollbackTransactionsManager) {
+                $manager = $manager->underlyingManager();
+            }
+            if (! $manager instanceof DatabaseTransactionsManager || $manager !== app('db.transactions')) {
+                throw new \RuntimeException('Upload rollback manager continuity is unavailable.');
+            }
+            foreach ($manager->getPendingTransactions()->merge($manager->getCommittedTransactions()) as $record) {
+                if ($record->connection !== $root->connection) {
+                    continue;
+                }
+                for ($ancestor = $record; $ancestor !== null && $ancestor !== $root; $ancestor = $ancestor->parent) {
+                    // Exact root identity excludes later independent transactions on this connection.
+                }
+                if ($ancestor === $root) {
+                    array_push($callbacks, ...$record->getCallbacksForRollback());
+                }
+            }
+            $arbitrary = $this->hasRollbackListeners($connection->getEventDispatcher());
+            foreach ($callbacks as $callback) {
+                $arbitrary = $arbitrary || ! $this->isCompensationCallback($callback);
+            }
+        } catch (Throwable) {
+            $arbitrary = true;
+        }
+        if (! $arbitrary) {
+            return false;
+        }
+        $this->uncertain($root);
+        if ($attempt !== null) {
+            $attempt->arbitraryRollbackCode();
+            $this->rollbackCallbacks($connection, $attempt);
+        } else {
+            foreach ($this->attempts[$connection] ?? [] as $active) {
+                $active->descendantRollbackCallbacks();
+            }
+        }
+
+        return true;
+    }
+
+    /** Dispatcher proxies must expose their delegate; interface and wildcard listeners count too. */
+    public function hasRollbackListeners(?EventDispatcher $dispatcher): bool
+    {
+        if ($dispatcher === null) {
+            return false;
+        }
+        if ($dispatcher instanceof UploadTransactionAttempt) {
+            return $dispatcher->hasRollbackListeners();
+        }
+        if ($dispatcher instanceof Dispatcher) {
+            return $dispatcher->getListeners(TransactionRolledBack::class) !== [];
+        }
+
+        return true;
     }
 
     /** Arbitrary descendant callbacks invalidate older ancestor rollback and release boundaries. */

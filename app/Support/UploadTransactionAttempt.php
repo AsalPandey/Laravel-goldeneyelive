@@ -43,6 +43,8 @@ final class UploadTransactionAttempt implements Dispatcher
 
     private bool $descendantCallbacksRan = false;
 
+    private bool $commitOwnershipLost = false;
+
     private bool $retiringPending = false;
 
     private ?Dispatcher $rollbackEvents = null;
@@ -135,7 +137,7 @@ final class UploadTransactionAttempt implements Dispatcher
     /** A retired nested helper cannot authorize rollback of a later caller-owned sibling. */
     public function mayRollbackConnection(): bool
     {
-        if ($this->descendantCallbacksRan) {
+        if ($this->commitOwnershipLost || $this->descendantCallbacksRan) {
             return false;
         }
         if (! $this->helperOwned) {
@@ -238,7 +240,7 @@ final class UploadTransactionAttempt implements Dispatcher
     public function rollbackOriginal(): bool
     {
         try {
-            if ($this->descendantCallbacksRan || ! $this->helperOwned || ! $this->markerCreated || $this->connection->getRawPdo() !== $this->pdo || ! $this->pdo->inTransaction()) {
+            if ($this->commitOwnershipLost || $this->descendantCallbacksRan || ! $this->helperOwned || ! $this->markerCreated || $this->connection->getRawPdo() !== $this->pdo || ! $this->pdo->inTransaction()) {
                 return false;
             }
             $manager = app('db.transactions');
@@ -315,7 +317,22 @@ final class UploadTransactionAttempt implements Dispatcher
     /** Equal bookkeeping cannot exclude direct SQL or native savepoints created by callbacks. */
     public function mayCompensateAfterRollback(): bool
     {
-        return ! $this->rollbackCallbacksRan && ! $this->descendantCallbacksRan;
+        return ! $this->commitOwnershipLost && ! $this->rollbackCallbacksRan && ! $this->descendantCallbacksRan;
+    }
+
+    public function arbitraryRollbackCode(): void
+    {
+        $this->rollbackCallbacksRan = true;
+    }
+
+    public function commitOwnershipWasLost(): bool
+    {
+        return $this->commitOwnershipLost;
+    }
+
+    public function hasRollbackListeners(): bool
+    {
+        return $this->safety->hasRollbackListeners($this->events);
     }
 
     public function descendantRollbackCallbacks(): void
@@ -329,9 +346,17 @@ final class UploadTransactionAttempt implements Dispatcher
     /** Reentrant persistence callbacks must not make an ancestor commit their pending child. */
     public function confirmCommitOwnership(): void
     {
-        if ($this->descendantCallbacksRan && ($this->connection->transactionLevel() !== $this->record?->level
+        if (! $this->helperOwned || $this->record === null || $this->record->parent !== $this->parent
+            || $this->record->level !== $this->startingLevel + 1
+            || $this->record->connection !== $this->connection->getName()
+            || $this->connection->getRawPdo() !== $this->pdo || ! $this->pdo?->inTransaction()
+            || $this->connection->transactionLevel() !== $this->record->level
             || app('db.transactions')->getPendingTransactions()
-                ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName()) !== $this->record)) {
+                ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName()) !== $this->record) {
+            $this->commitOwnershipLost = true;
+            if ($this->root !== null) {
+                $this->safety->uncertain($this->root);
+            }
             throw new RuntimeException('Reentrant upload transaction commit ownership is uncertain.');
         }
     }
@@ -416,6 +441,9 @@ final class UploadTransactionAttempt implements Dispatcher
      */
     private function executeRollbackCallbacks(array $callbacks): void
     {
+        if ($this->root !== null) {
+            $this->safety->protectRollback($this->connection, $this->root, $callbacks, $this);
+        }
         if ($callbacks === []) {
             return;
         }

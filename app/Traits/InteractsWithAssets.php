@@ -225,7 +225,8 @@ trait InteractsWithAssets
             $attempt->completedBeginning();
             $started = true;
             $root = $attempt->root;
-            $connection->afterRollBack($safety->compensationCallback(function () use ($paths, $safety, $root): void {
+            $connection->afterRollBack($safety->compensationCallback(function () use ($paths, $safety, $root, $connection): void {
+                $safety->protectRollback($connection, $root);
                 if (! $safety->mustRetain($root)) {
                     $this->compensateUploadedAssets($paths);
                 } else {
@@ -299,11 +300,13 @@ trait InteractsWithAssets
                 if ($ownedPaths && ! $rollbackFailed) {
                     $this->reportAssetCleanupFailure($attempt->mayCompensateAfterRollback()
                         ? 'Transaction begin outcome uncertain; uploads retained for reconciliation.'
-                        : 'Rollback callbacks may have created new work; uploads retained for reconciliation.', [
-                            'assets' => $paths, 'primary_exception' => $exception::class,
-                            'rollback_callback_state_changed' => $attempt->rollbackCallbacksChangedTransactionState(),
-                            'rollback_callback_exception' => $attempt->failure === null ? null : $attempt->failure::class,
-                        ]);
+                        : ($attempt->commitOwnershipWasLost()
+                            ? 'Transaction ownership may have changed; uploads retained for reconciliation.'
+                            : 'Rollback callbacks may have created new work; uploads retained for reconciliation.'), [
+                                'assets' => $paths, 'primary_exception' => $exception::class,
+                                'rollback_callback_state_changed' => $attempt->rollbackCallbacksChangedTransactionState(),
+                                'rollback_callback_exception' => $attempt->failure === null ? null : $attempt->failure::class,
+                            ]);
                 }
             }
             throw $exception;
