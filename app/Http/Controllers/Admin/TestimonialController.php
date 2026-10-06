@@ -8,7 +8,6 @@ use App\Models\Course;
 use App\Models\Testimonial;
 use App\Traits\InteractsWithAssets;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use RealRashid\SweetAlert\Facades\Alert;
 
 class TestimonialController extends Controller
@@ -97,7 +96,7 @@ class TestimonialController extends Controller
 
         $this->persistWithUploadedAssets(fn (): bool => $testimonial->update($validated), $newPhotoUploaded ? [$validated['photo']] : []);
 
-        DB::afterCommit(fn (): bool => $this->deleteReplacedAsset($oldPhoto, $testimonial->photo));
+        $this->afterAssetCommit(fn (): bool => $this->deleteReplacedAsset($oldPhoto, $testimonial->photo));
         $this->clearSiteCache();
 
         Alert::success('Success', 'Testimonial updated successfully.');

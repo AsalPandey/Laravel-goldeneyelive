@@ -166,7 +166,7 @@ class BlogController extends Controller
                 }
                 $post->courses()->sync($courseIds);
 
-                DB::afterCommit(function () use ($oldImage, $newImage): void {
+                $this->afterAssetCommit(function () use ($oldImage, $newImage): void {
                     $this->deleteReplacedAsset($oldImage, $newImage);
                     $this->clearSiteCache();
                 });

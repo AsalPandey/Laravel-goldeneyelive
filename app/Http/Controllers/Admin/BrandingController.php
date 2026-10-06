@@ -16,7 +16,6 @@ use App\Traits\InteractsWithAssets;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\View\View;
 use RealRashid\SweetAlert\Facades\Alert;
@@ -389,7 +388,7 @@ class BrandingController extends Controller
             $this->persistWithUploadedAssets(fn (): int => SiteSetting::upsert($settingsData, ['key'], ['value', 'type']), $uploadedImages);
         }
 
-        DB::afterCommit(function () use ($replacedImages): void {
+        $this->afterAssetCommit(function () use ($replacedImages): void {
             foreach ($replacedImages as $replacement) {
                 $this->deleteReplacedAsset($replacement['old'], $replacement['new']);
             }
@@ -441,7 +440,7 @@ class BrandingController extends Controller
                 Testimonial::where('photo', $oldPath)->update(['photo' => $newPath]);
                 Notice::where('image', $oldPath)->update(['image' => $newPath]);
                 CourseCategory::where('image', $oldPath)->update(['image' => $newPath]);
-                DB::afterCommit(function () use ($oldPath, $newPath, $wasReferenced): void {
+                $this->afterAssetCommit(function () use ($oldPath, $newPath, $wasReferenced): void {
                     if (! $wasReferenced) {
                         $this->deleteReplacedAsset($oldPath, $newPath);
                     }

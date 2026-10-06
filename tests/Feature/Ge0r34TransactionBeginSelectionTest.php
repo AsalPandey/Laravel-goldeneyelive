@@ -379,7 +379,8 @@ class Ge0r34TransactionBeginSelectionTest extends TestCase
         $notice = $this->notice();
         $trace = $this->returningCallbacks($notice, 'laravel-commit');
         $armed = true;
-        app('events')->listen(TransactionBeginning::class, function () use ($notice, $trace, $mode, &$armed): void {
+        $replacementRecord = $replacementGeneration = null;
+        app('events')->listen(TransactionBeginning::class, function () use ($notice, $trace, $mode, &$armed, &$replacementRecord, &$replacementGeneration): void {
             if (! $trace->completed || ! $armed) {
                 return;
             } $armed = false;
@@ -391,6 +392,10 @@ class Ge0r34TransactionBeginSelectionTest extends TestCase
                 DB::commit();
                 DB::beginTransaction();
             }
+            $replacementRecord = $this->activeRecord();
+            $pdo = DB::connection()->getPdo();
+            $pdo->exec('SAVEPOINT legacy_begin_owner');
+            $replacementGeneration = $pdo->nativeTransactionGeneration();
         });
         $caught = $this->caught(fn () => $this->updateNotice($notice, $this->image()));
         $this->assertInstanceOf(\RuntimeException::class, $caught);
@@ -398,7 +403,11 @@ class Ge0r34TransactionBeginSelectionTest extends TestCase
         $this->assertSame(3, $notice->fresh()->display_version);
         $this->assertFileExists(public_path($trace->path));
         $this->assertSame([], $this->owned());
-        $this->assertIdle();
+        $this->assertSame(1, DB::transactionLevel());
+        $this->assertTrue(DB::connection()->getPdo()->inTransaction());
+        $this->assertSame($replacementRecord, $this->activeRecord());
+        $this->assertSame($replacementGeneration, DB::connection()->getPdo()->nativeTransactionGeneration());
+        DB::connection()->getPdo()->exec('ROLLBACK TO legacy_begin_owner');
     }
 
     public function test_balanced_nested_begin_inside_listener_preserves_the_helper_record(): void

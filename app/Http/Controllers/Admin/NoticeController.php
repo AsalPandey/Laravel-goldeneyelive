@@ -180,7 +180,7 @@ class NoticeController extends Controller
                     }
                     $notice->update($validated);
 
-                    DB::afterCommit(function () use ($oldImage, $notice): void {
+                    $this->afterAssetCommit(function () use ($oldImage, $notice): void {
                         $this->deleteReplacedAsset($oldImage, $notice->image);
                         $this->clearSiteCache();
                     });

@@ -79,17 +79,22 @@ final class UploadRollbackTransactionsManager extends DatabaseTransactionsManage
 
     public function addCallback(mixed $callback): void
     {
-        $this->manager->addCallback($callback);
+        if ($record = $this->callbackApplicableTransactions()->last()) {
+            $record->addCallback($callback);
+        } else {
+            $callback();
+        }
     }
 
     public function addCallbackForRollback(mixed $callback): void
     {
-        $this->manager->addCallbackForRollback($callback);
+        $this->callbackApplicableTransactions()->last()?->addCallbackForRollback($callback);
     }
 
     public function callbackApplicableTransactions(): Collection
     {
-        return $this->manager->callbackApplicableTransactions();
+        return $this->manager->callbackApplicableTransactions()
+            ->filter(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName());
     }
 
     public function afterCommitCallbacksShouldBeExecuted(mixed $level): bool

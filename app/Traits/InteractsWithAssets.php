@@ -12,6 +12,8 @@ use App\Models\Teacher;
 use App\Models\Testimonial;
 use App\Support\UploadTransactionSafety;
 use Closure;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -181,14 +183,16 @@ trait InteractsWithAssets
      *
      * @param  list<string|null>  $paths
      */
-    protected function compensateUploadedAssets(array $paths): void
+    protected function compensateUploadedAssets(array $paths, ?Connection $owner = null): void
     {
         foreach ($paths as $path) {
             if (! $path || ! isset($this->ownedUploads[$path])) {
                 continue;
             }
             try {
-                $this->deleteAssetFile($path);
+                if (! $this->hasConnectedPeerAssetReference($path, $owner)) {
+                    $this->deleteAssetFile($path);
+                }
             } catch (Throwable $exception) {
                 $this->reportAssetCleanupFailure('Failed-upload compensation failed.', [
                     'asset' => $path, 'exception' => $exception::class, 'message' => $exception->getMessage(),
@@ -228,7 +232,7 @@ trait InteractsWithAssets
             $connection->afterRollBack($safety->compensationCallback(function () use ($paths, $safety, $root, $connection): void {
                 $safety->protectRollback($connection, $root);
                 if (! $safety->mustRetain($root)) {
-                    $this->compensateUploadedAssets($paths);
+                    $this->compensateUploadedAssets($paths, $connection);
                 } else {
                     $this->reportAssetCleanupFailure('Commit outcome uncertain; uploads retained for reconciliation.', [
                         'assets' => $paths, 'connection' => $root->connection,
@@ -279,7 +283,7 @@ trait InteractsWithAssets
                         $attempt->rollbackUntrackedReplacement();
                     }
                     if ($provenRollback && $attempt->mayCompensateAfterRollback() && $root !== null && ! $safety->mustRetain($root)) {
-                        $this->compensateUploadedAssets($paths);
+                        $this->compensateUploadedAssets($paths, $connection);
                     }
                 } catch (Throwable $rollbackFailure) {
                     $rollbackFailed = true;
@@ -289,7 +293,7 @@ trait InteractsWithAssets
                     ]);
                 }
             } elseif (! $started && $provenRollback && $attempt->mayCompensateAfterRollback() && $root !== null && ! $safety->mustRetain($root)) {
-                $this->compensateUploadedAssets($paths);
+                $this->compensateUploadedAssets($paths, $connection);
             }
             if ($attempt->requiresBeginningRetention() || ($attempt->observed && (! $provenRollback || $rollbackFailed || (! $started && $root !== null && $safety->mustRetain($root))))) {
                 $ownedPaths = false;
@@ -373,6 +377,14 @@ trait InteractsWithAssets
         return $this->secureAssetDeletion($oldPath);
     }
 
+    /** Reference checks must use the database whose durable mutation owns the deletion. */
+    protected function afterAssetCommit(Closure $callback): void
+    {
+        $connection = DB::connection();
+        app(UploadTransactionSafety::class)->bindCallbacksToConnection($connection);
+        $connection->afterCommit(fn (): mixed => DB::usingConnection($connection->getName(), $callback));
+    }
+
     /**
      * Comprehensive check across all database tables to see if a path is still referenced.
      */
@@ -381,6 +393,10 @@ trait InteractsWithAssets
         $relativePath = $this->normalizePublicAssetPath($path);
 
         if (! $relativePath) {
+            return true;
+        }
+
+        if ($this->hasConnectedPeerAssetReference($relativePath)) {
             return true;
         }
 
@@ -430,6 +446,53 @@ trait InteractsWithAssets
                 if ($model::where($field, 'like', "%{$relativePath}%")->exists()) {
                     return true;
                 }
+            }
+        }
+
+        return false;
+    }
+
+    /** Already-open databases share public bytes; their references also veto deletion. */
+    private function hasConnectedPeerAssetReference(string $path, ?Connection $owner = null): bool
+    {
+        $fields = [
+            SiteSetting::class => ['value'],
+            Course::class => ['photo', 'description', 'course_outline'],
+            Teacher::class => ['photo', 'bio'],
+            Testimonial::class => ['photo'],
+            BlogPost::class => ['image', 'content'],
+            Notice::class => ['image', 'subtitle'],
+            CourseCategory::class => ['image', 'description'],
+            FAQ::class => ['answer'],
+        ];
+        $owner ??= DB::connection();
+        foreach (DB::getConnections() as $connection) {
+            if ($connection === $owner) {
+                continue;
+            }
+            if (! $connection->getRawPdo() instanceof \PDO) {
+                return true;
+            }
+            try {
+                $tables = $connection->getSchemaBuilder()->getTableListing(schemaQualified: false);
+                foreach ($fields as $model => $columns) {
+                    if (! in_array((new $model)->getTable(), $tables, true)) {
+                        continue;
+                    }
+                    if ($model::on($connection->getName())->where(function (Builder $query) use ($columns, $path): void {
+                        foreach ($columns as $column) {
+                            $query->orWhere($column, 'like', '%'.$path.'%');
+                        }
+                    })->exists()) {
+                        return true;
+                    }
+                }
+            } catch (Throwable $exception) {
+                $this->reportAssetCleanupFailure('Peer asset references uncertain; bytes retained.', [
+                    'asset' => $path, 'connection' => $connection->getName(), 'exception' => $exception::class,
+                ]);
+
+                return true;
             }
         }
 

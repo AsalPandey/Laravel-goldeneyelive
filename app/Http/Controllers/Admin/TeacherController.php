@@ -89,7 +89,7 @@ class TeacherController extends Controller
                 ]);
             }
 
-            DB::afterCommit(function () use ($oldPhoto, $teacher): void {
+            $this->afterAssetCommit(function () use ($oldPhoto, $teacher): void {
                 $this->deleteReplacedAsset($oldPhoto, $teacher->photo);
                 $this->clearSiteCache();
             });

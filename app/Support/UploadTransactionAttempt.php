@@ -31,6 +31,14 @@ final class UploadTransactionAttempt implements Dispatcher
 
     private ?int $nativeGeneration = null;
 
+    private ?PDO $beginPdo = null;
+
+    private ?int $beginGeneration = null;
+
+    private bool $beginRecordObserved = false;
+
+    private bool $nativeRollbackProven = false;
+
     private bool $guardingCommit = false;
 
     private bool $expectsRootCommit = false;
@@ -40,6 +48,8 @@ final class UploadTransactionAttempt implements Dispatcher
     private bool $nativeGuardActive = false;
 
     private bool $commitCompleted = false;
+
+    private bool $originalRootDurable = false;
 
     private ?Dispatcher $commitEvents = null;
 
@@ -124,9 +134,13 @@ final class UploadTransactionAttempt implements Dispatcher
         }
         $boundary = function (): void {
             if ($this->prestartDepth === 0) {
+                $this->beginRecordObserved = false;
                 $this->beginAuthorized = $this->connection->transactionLevel() === $this->startingLevel
                     && app('db.transactions')->getPendingTransactions()
                         ->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $this->connection->getName()) === $this->parent;
+                $pdo = $this->connection->getRawPdo();
+                $this->beginPdo = $pdo instanceof PDO ? $pdo : null;
+                $this->beginGeneration = $pdo instanceof TracksUploadTransactionContinuity ? $pdo->nativeTransactionGeneration() : null;
             }
         };
         $callbacks[] = $boundary;
@@ -155,14 +169,23 @@ final class UploadTransactionAttempt implements Dispatcher
     /** A retired nested helper cannot authorize rollback of a later caller-owned sibling. */
     public function mayRollbackConnection(): bool
     {
-        if ($this->commitOwnershipLost || $this->descendantCallbacksRan) {
+        if ($this->originalRootDurable || $this->commitOwnershipLost || $this->descendantCallbacksRan) {
             return false;
         }
         if (! $this->helperOwned) {
-            return $this->beginAuthorized && $this->startingLevel === 0;
+            return $this->beginAuthorized && ! $this->beginRecordObserved && $this->startingLevel === 0
+                && $this->connection->getRawPdo() === $this->beginPdo
+                && $this->beginPdo instanceof TracksUploadTransactionContinuity
+                && $this->beginGeneration !== null
+                && $this->beginPdo->nativeTransactionGeneration() === $this->beginGeneration + 1;
         }
-        if ($this->startingLevel === 0) {
-            return true;
+        if (! $this->ownsNativeRollbackTarget()) {
+            return false;
+        }
+        if (! $this->usesOriginalManager()
+            || $this->record?->parent !== $this->parent || $this->record?->level !== $this->startingLevel + 1
+            || $this->connection->transactionLevel() < $this->record->level) {
+            return false;
         }
         $pending = app('db.transactions')->getPendingTransactions();
         if (! $pending->contains(fn (DatabaseTransactionRecord $record): bool => $record === $this->record)) {
@@ -176,6 +199,28 @@ final class UploadTransactionAttempt implements Dispatcher
         }
 
         return false;
+    }
+
+    /** Closed native work permits record retirement, never rollback of a replacement root. */
+    private function ownsNativeRollbackTarget(bool $allowWitness = false): bool
+    {
+        if ($this->originalRootDurable || $this->connection->getRawPdo() !== $this->pdo || $this->pdo === null) {
+            return false;
+        }
+
+        return ! $this->pdo->inTransaction() || ($this->nativeGeneration === null && ($allowWitness || $this->nativeRollbackProven))
+            || ($this->pdo instanceof TracksUploadTransactionContinuity
+                && $this->pdo->nativeTransactionGeneration() === $this->nativeGeneration);
+    }
+
+    private function usesOriginalManager(): bool
+    {
+        $installed = (new ReflectionProperty(Connection::class, 'transactionsManager'))->getValue($this->connection);
+        if ($installed instanceof UploadRollbackTransactionsManager) {
+            $installed = $installed->underlyingManager();
+        }
+
+        return $this->manager !== null && $installed === $this->manager && app('db.transactions') === $this->manager;
     }
 
     /** Superseded witnesses expire with their root: releasing an ancestor could discard the helper's later savepoint. */
@@ -224,6 +269,9 @@ final class UploadTransactionAttempt implements Dispatcher
             return $this->rollbackEvents?->dispatch($event, $payload, $halt);
         }
         if (! $this->dispatchingBeginning && $event instanceof TransactionBeginning && $event->connection === $this->connection) {
+            if ($this->prestartDepth === 0) {
+                $this->beginRecordObserved = true;
+            }
             $this->observed = true;
             $this->helperOwned = false;
             $this->record = null;
@@ -293,7 +341,7 @@ final class UploadTransactionAttempt implements Dispatcher
     public function rollbackOriginal(): bool
     {
         try {
-            if ($this->commitOwnershipLost || $this->descendantCallbacksRan || ! $this->helperOwned || ! $this->markerCreated || $this->connection->getRawPdo() !== $this->pdo || ! $this->pdo->inTransaction()) {
+            if ($this->commitOwnershipLost || $this->descendantCallbacksRan || ! $this->helperOwned || ! $this->usesOriginalManager() || ! $this->markerCreated || ! $this->ownsNativeRollbackTarget(allowWitness: true) || ! $this->pdo->inTransaction()) {
                 return false;
             }
             $manager = app('db.transactions');
@@ -323,6 +371,7 @@ final class UploadTransactionAttempt implements Dispatcher
                 }
             }
             $this->execute('ROLLBACK TO SAVEPOINT '.$this->marker);
+            $this->nativeRollbackProven = true;
             if ($isStaged) {
                 $reverted = $staged->filter(function (DatabaseTransactionRecord $record): bool {
                     if ($record->connection !== $this->record->connection) {
@@ -411,11 +460,7 @@ final class UploadTransactionAttempt implements Dispatcher
 
     private function confirmFrameworkOwnership(): void
     {
-        $installed = (new ReflectionProperty(Connection::class, 'transactionsManager'))->getValue($this->connection);
-        if ($installed instanceof UploadRollbackTransactionsManager) {
-            $installed = $installed->underlyingManager();
-        }
-        if ($this->manager === null || $installed !== $this->manager || app('db.transactions') !== $this->manager
+        if (! $this->usesOriginalManager()
             || ! $this->helperOwned || $this->record === null || $this->record->parent !== $this->parent
             || $this->record->level !== $this->startingLevel + 1
             || $this->record->connection !== $this->connection->getName()
@@ -503,6 +548,7 @@ final class UploadTransactionAttempt implements Dispatcher
             && $this->pdo->nativeTransactionGeneration() === $this->nativeGeneration + 1
             && app('db.transactions') === $this->manager
             && $this->manager->getPendingTransactions()->last(fn (DatabaseTransactionRecord $record): bool => $record->connection === $connection->getName()) === $this->record) {
+            $this->originalRootDurable = true;
             $this->pdo->retireNativeCommit($this);
             $this->connection->retireNativeCommit($this);
             $this->nativeGuardActive = false;
@@ -660,7 +706,7 @@ final class UploadTransactionAttempt implements Dispatcher
     /** Cleanup an untracked replacement at a helper-owned root; this proves nothing about prior work. */
     public function rollbackUntrackedReplacement(): void
     {
-        if ($this->pdo !== null && $this->connection->getRawPdo() === $this->pdo && $this->pdo->inTransaction()) {
+        if ($this->mayRollbackConnection() && $this->pdo !== null && $this->pdo->inTransaction()) {
             $this->pdo->rollBack();
         }
     }
@@ -680,7 +726,7 @@ final class UploadTransactionAttempt implements Dispatcher
     public function release(): void
     {
         try {
-            if ($this->commitCompleted || ! $this->mayCompensateAfterRollback() || (! $this->mayRollbackConnection() && $this->connection->transactionLevel() > $this->startingLevel)) {
+            if ($this->originalRootDurable || $this->commitCompleted || ! $this->usesOriginalManager() || ! $this->ownsNativeRollbackTarget() || ! $this->mayCompensateAfterRollback() || (! $this->mayRollbackConnection() && $this->connection->transactionLevel() > $this->startingLevel)) {
                 return;
             }
             if ($this->markerCreated && $this->connection->getRawPdo() === $this->pdo && $this->pdo->inTransaction()) {

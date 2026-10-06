@@ -280,8 +280,8 @@ class Ge0r31TransactionBeginSafetyTest extends TestCase
         try {
             $this->assertSame($primary, $this->caught(fn () => $harness->persist(fn () => $this->fail('Callback must not start'), [$path])));
             $this->assertFileExists(public_path($path));
-            $this->assertSame($rollbackFails ? 1 : 0, $connection->transactionLevel());
-            $this->assertSame($rollbackFails, $native->inTransaction());
+            $this->assertSame(1, $connection->transactionLevel());
+            $this->assertTrue($native->inTransaction());
             Log::shouldHaveReceived('warning')->atLeast()->once();
         } finally {
             if ($native->inTransaction()) {

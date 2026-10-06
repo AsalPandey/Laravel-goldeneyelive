@@ -183,7 +183,7 @@ class CourseController extends Controller
                         'course_name' => $course->name,
                     ]);
             }
-            DB::afterCommit(function () use ($oldPhoto, $course): void {
+            $this->afterAssetCommit(function () use ($oldPhoto, $course): void {
                 $this->deleteReplacedAsset($oldPhoto, $course->photo);
                 $this->clearSiteCache();
             });

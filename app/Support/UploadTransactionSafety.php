@@ -35,14 +35,20 @@ final class UploadTransactionSafety
 
     public function beginAttempt(Connection $connection): UploadTransactionAttempt
     {
-        $manager = (new ReflectionProperty(Connection::class, 'transactionsManager'))->getValue($connection);
-        if ($manager instanceof DatabaseTransactionsManager && ! $manager instanceof UploadRollbackTransactionsManager) {
-            $connection->setTransactionManager(new UploadRollbackTransactionsManager($manager, $connection));
-        }
+        $this->bindCallbacksToConnection($connection);
         $attempt = new UploadTransactionAttempt($connection, $this);
         $this->attempts[$connection] = [...($this->attempts[$connection] ?? []), $attempt];
 
         return $attempt;
+    }
+
+    /** Laravel's callback manager is global, even for ordinary non-upload transactions. */
+    public function bindCallbacksToConnection(Connection $connection): void
+    {
+        $manager = (new ReflectionProperty(Connection::class, 'transactionsManager'))->getValue($connection);
+        if ($manager instanceof DatabaseTransactionsManager && ! $manager instanceof UploadRollbackTransactionsManager) {
+            $connection->setTransactionManager(new UploadRollbackTransactionsManager($manager, $connection));
+        }
     }
 
     public function compensationCallback(Closure $callback): Closure

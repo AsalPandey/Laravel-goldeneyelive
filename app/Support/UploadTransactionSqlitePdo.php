@@ -92,7 +92,7 @@ final class UploadTransactionSqlitePdo extends Sqlite implements TracksUploadTra
 
     public function exec(string $statement): int|false
     {
-        if ($this->changesNativeBoundary($statement)) {
+        if ($this->changesNativeBoundary($statement, multiple: true)) {
             $this->observeNativeBoundary();
         }
 
@@ -137,8 +137,8 @@ final class UploadTransactionSqlitePdo extends Sqlite implements TracksUploadTra
         }
     }
 
-    /** Ignore literals/comments; examine every SQL statement, including exec batches. */
-    private function changesNativeBoundary(string $sql, bool $preparing = false): bool
+    /** SQLite exec runs batches; query/execute run only the first complete statement. */
+    private function changesNativeBoundary(string $sql, bool $preparing = false, bool $multiple = false): bool
     {
         $sql = str_replace("\xEF\xBB\xBF", ' ', $sql);
         $tokens = preg_split('/(\'(?:\'\'|[^\'])*\'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|--[^\r\n]*(?:\r?\n|$)|\/\*[\s\S]*?\*\/|;)/', $sql, -1, PREG_SPLIT_DELIM_CAPTURE);
@@ -146,10 +146,40 @@ final class UploadTransactionSqlitePdo extends Sqlite implements TracksUploadTra
             return true;
         }
         $statement = '';
+        $trigger = false;
         foreach ($tokens as $token) {
             if ($token === ';') {
+                if (trim($statement) === '') {
+                    continue;
+                }
+                if (! $trigger && preg_match('/^\s*CREATE\s+(?:(?:TEMP|TEMPORARY)\s+)?TRIGGER\b/i', $statement) === 1) {
+                    $trigger = true;
+                    $statement = '';
+
+                    continue;
+                }
+                if ($trigger) {
+                    // Trigger body commands end with semicolons; only its closing END completes the DDL.
+                    $complete = preg_match('/^\s*END\b/i', $statement);
+                    if ($complete === false) {
+                        return true;
+                    }
+                    $statement = '';
+                    if ($complete === 0) {
+                        continue;
+                    }
+                    $trigger = false;
+                    if (! $multiple) {
+                        return false;
+                    }
+
+                    continue;
+                }
                 if ($this->isRootBoundary($statement, $preparing)) {
                     return true;
+                }
+                if (! $multiple) {
+                    return false;
                 }
                 $statement = '';
             } elseif (str_starts_with($token, '--') || str_starts_with($token, '/*')) {
@@ -161,7 +191,7 @@ final class UploadTransactionSqlitePdo extends Sqlite implements TracksUploadTra
             }
         }
 
-        return $this->isRootBoundary($statement, $preparing);
+        return ! $trigger && $this->isRootBoundary($statement, $preparing);
     }
 
     private function isRootBoundary(string $statement, bool $preparing): bool

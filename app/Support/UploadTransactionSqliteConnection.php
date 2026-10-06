@@ -20,12 +20,23 @@ final class UploadTransactionSqliteConnection extends SQLiteConnection
         unset($this->commitGuards[spl_object_id($attempt)]);
     }
 
-    public function getPdo(): mixed
+    /** Preserve Laravel 13's commit ordering, gating only the irreversible root operation. */
+    public function commit(): void
     {
-        foreach ($this->commitGuards as $attempt) {
-            $attempt->confirmCommitOwnership();
+        if ($this->transactionLevel() === 1) {
+            $this->fireConnectionEvent('committing');
+            $pdo = $this->getPdo();
+            foreach ($this->commitGuards as $attempt) {
+                $attempt->confirmCommitOwnership();
+            }
+            $pdo->commit();
         }
 
-        return parent::getPdo();
+        [$levelBeingCommitted, $this->transactions] = [
+            $this->transactions,
+            max(0, $this->transactions - 1),
+        ];
+        $this->transactionsManager?->commit($this->getName(), $levelBeingCommitted, $this->transactions);
+        $this->fireConnectionEvent('committed');
     }
 }

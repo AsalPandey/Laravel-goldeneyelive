@@ -118,14 +118,16 @@ class Ge0r32TransactionIdentitySafetyTest extends TestCase
         $image = $this->image();
         $bytes = File::get($image->getPathname());
         $path = null;
+        $originalRecord = $replacementRecord = $replacementGeneration = null;
         $armed = true;
-        app('events')->listen(TransactionBeginning::class, function () use ($mode, $notice, $primary, $pdo, $bytes, &$path, &$armed): void {
+        app('events')->listen(TransactionBeginning::class, function () use ($mode, $notice, $primary, $pdo, $bytes, &$path, &$armed, &$originalRecord, &$replacementRecord, &$replacementGeneration): void {
             if (! $armed) {
                 return;
             }
             $armed = false;
             $connection = DB::connection();
             $record = app('db.transactions')->getPendingTransactions()->last();
+            $originalRecord = $record;
             $this->assertSame(1, $record->level);
             $this->assertNull($record->parent);
             $this->assertTrue(app(UploadTransactionSafety::class)->mustRetain($record));
@@ -152,12 +154,15 @@ class Ge0r32TransactionIdentitySafetyTest extends TestCase
                 if ($mode === 'laravel-replacement') {
                     $connection->beginTransaction();
                     $replacement = app('db.transactions')->getPendingTransactions()->last();
+                    $replacementRecord = $replacement;
                     $this->assertNotSame($record, $replacement);
                     $this->assertNull($replacement->parent);
                 } else {
                     $pdo->beginTransaction();
                 }
                 $this->assertTrue($pdo->inTransaction());
+                $pdo->exec('SAVEPOINT legacy_replacement_owner');
+                $replacementGeneration = $pdo->nativeTransactionGeneration();
                 if ($mode === 'native-replacement-write') {
                     $notice->update(['subtitle' => 'Replacement must roll back']);
                 }
@@ -176,7 +181,7 @@ class Ge0r32TransactionIdentitySafetyTest extends TestCase
             $this->assertSame('Listener committed', $notice->fresh()->title);
             $this->assertSame(2, $notice->fresh()->display_version);
             $this->assertSame($path, $notice->fresh()->image);
-            $this->assertSame($before['subtitle'], $notice->fresh()->subtitle);
+            $this->assertSame($mode === 'native-replacement-write' ? 'Replacement must roll back' : $before['subtitle'], $notice->fresh()->subtitle);
             $this->assertSame($bytes, File::get(public_path($path)));
         } else {
             $this->assertSame($before, $notice->fresh()->getAttributes());
@@ -187,8 +192,21 @@ class Ge0r32TransactionIdentitySafetyTest extends TestCase
         } else {
             Log::shouldNotHaveReceived('warning');
         }
-        $this->assertIdle();
-        $this->assertCount(0, app('db.transactions')->getPendingTransactions());
+        if (str_contains($mode, 'replacement')) {
+            $this->assertTrue($pdo->inTransaction());
+            $this->assertSame($replacementGeneration, $pdo->nativeTransactionGeneration());
+            $this->assertSame($mode === 'laravel-native-replacement' ? 0 : 1, $connection->transactionLevel());
+            $pending = app('db.transactions')->getPendingTransactions();
+            if ($mode === 'laravel-native-replacement') {
+                $this->assertCount(0, $pending);
+            } else {
+                $this->assertSame($replacementRecord ?? $originalRecord, $pending->last());
+            }
+            $pdo->exec('ROLLBACK TO legacy_replacement_owner');
+        } else {
+            $this->assertIdle();
+            $this->assertCount(0, app('db.transactions')->getPendingTransactions());
+        }
     }
 
     private function caught(Closure $operation): ?\Throwable
@@ -383,6 +401,8 @@ class Ge0r32TransactionIdentitySafetyTest extends TestCase
             'testimonial' => $testimonial->fresh()->photo,
             default => SiteSetting::where('key', 'about_image')->value('value'),
         });
-        $this->assertIdle();
+        $this->assertSame(1, DB::transactionLevel());
+        $this->assertTrue(DB::connection()->getPdo()->inTransaction());
+        $this->assertCount(1, app('db.transactions')->getPendingTransactions());
     }
 }
