@@ -26,7 +26,7 @@ class CourseCategory extends Model
         return $query
             ->where('status', 'active')
             ->whereHas('courses', function (Builder $courseQuery): void {
-                $courseQuery->where('status', 'active');
+                $courseQuery->publiclyVisible();
             });
     }
 }

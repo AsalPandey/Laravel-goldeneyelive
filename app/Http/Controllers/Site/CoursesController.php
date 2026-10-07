@@ -38,7 +38,7 @@ class CoursesController extends Controller
 
         $categories = CourseCategory::publiclyVisible()
             ->withCount(['courses' => function ($query) {
-                $query->where('status', 'active');
+                $query->publiclyVisible();
             }])
             ->orderBy('order_priority', 'asc')
             ->get();

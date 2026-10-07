@@ -64,10 +64,10 @@ class SettingsServiceProvider extends ServiceProvider
                         }
 
                         if (Schema::hasTable('course_categories')) {
-                            $activeCategories = CourseCategory::where('status', 'active')
+                            $activeCategories = CourseCategory::publiclyVisible()
                                 ->whereNotNull('slug')
                                 ->withCount(['courses' => function ($q) {
-                                    $q->where('status', 'active');
+                                    $q->publiclyVisible();
                                 }])
                                 ->orderBy('order_priority', 'asc')
                                 ->get()

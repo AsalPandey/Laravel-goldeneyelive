@@ -47,8 +47,8 @@ class SiteController extends Controller
      */
     protected function getHomepageData(): array
     {
-        $categories = CourseCategory::where('status', 'active')->withCount(['courses' => function ($query) {
-            $query->where('status', 'active');
+        $categories = CourseCategory::publiclyVisible()->withCount(['courses' => function ($query) {
+            $query->publiclyVisible();
         }])->orderBy('order_priority', 'asc')->get();
 
         return [
@@ -135,9 +135,9 @@ class SiteController extends Controller
     {
         return view('site.catalogue.index', [
             'servicePillars' => ServicePillar::active()->ordered()->get(),
-            'catalogueCategories' => CourseCategory::where('status', 'active')
+            'catalogueCategories' => CourseCategory::publiclyVisible()
                 ->withCount(['courses' => function ($query) {
-                    $query->where('status', 'active');
+                    $query->publiclyVisible();
                 }])
                 ->orderBy('order_priority', 'asc')
                 ->get(),

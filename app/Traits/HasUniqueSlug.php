@@ -3,7 +3,6 @@
 namespace App\Traits;
 
 use App\Models\SlugRedirect;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 trait HasUniqueSlug
@@ -11,23 +10,27 @@ trait HasUniqueSlug
     /**
      * Generate a unique slug for the model.
      */
-    public function generateUniqueSlug($title, $id = null)
+    public function generateUniqueSlug(string $title, int|string|null $id = null): string
     {
         $slug = Str::slug($title);
         if (blank($slug)) {
             $slug = strtolower(class_basename($this)) ?: 'item';
         }
+        $maximumLength = 255;
+        $slug = rtrim(mb_strcut($slug, 0, $maximumLength, 'UTF-8'), '-');
+        $prefix = mb_strcut($slug, 0, $maximumLength - strlen((string) PHP_INT_MAX) - 1, 'UTF-8');
+        $connection = $this->getConnection();
 
         // Fetch all matching patterns in a single query
-        $existingSlugs = $this->where('slug', 'like', $slug.'%')
+        $existingSlugs = $this->newQuery()->where('slug', 'like', $prefix.'%')
             ->where('id', '!=', $id)
             ->pluck('slug')
             ->toArray();
 
         $historicalSlugs = [];
-        if (Schema::hasTable('slug_redirects')) {
-            $historicalSlugs = SlugRedirect::where('redirectable_type', $this->getMorphClass())
-                ->where('old_slug', 'like', $slug.'%')
+        if ($connection->getSchemaBuilder()->hasTable('slug_redirects')) {
+            $historicalSlugs = SlugRedirect::on($connection->getName())->where('redirectable_type', $this->getMorphClass())
+                ->where('old_slug', 'like', $prefix.'%')
                 ->when($id, fn ($query) => $query->where('redirectable_id', '!=', $id))
                 ->pluck('old_slug')
                 ->toArray();
@@ -46,11 +49,21 @@ trait HasUniqueSlug
                 continue;
             }
 
-            if (preg_match('/'.preg_quote($slug, '/').'-([0-9]+)$/', $existing, $matches)) {
-                $max = max($max, (int) $matches[1]);
+            if (preg_match('/^(.*)-([0-9]+)$/', $existing, $matches)) {
+                $suffix = '-'.$matches[2];
+                if ($matches[1] === rtrim(mb_strcut($slug, 0, $maximumLength - strlen($suffix), 'UTF-8'), '-')) {
+                    $max = max($max, (int) $matches[2]);
+                }
             }
         }
 
-        return $slug.'-'.($max + 1);
+        $number = $max === PHP_INT_MAX ? 1 : $max + 1;
+        do {
+            $suffix = '-'.$number;
+            $candidate = rtrim(mb_strcut($slug, 0, $maximumLength - strlen($suffix), 'UTF-8'), '-').$suffix;
+            $number = $number === PHP_INT_MAX ? 1 : $number + 1;
+        } while (in_array($candidate, $allTaken, true));
+
+        return $candidate;
     }
 }
