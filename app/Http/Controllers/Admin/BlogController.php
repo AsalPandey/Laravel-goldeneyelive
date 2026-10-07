@@ -191,9 +191,7 @@ class BlogController extends Controller
         $post = BlogPost::findOrFail($id);
 
         $path = $post->image;
-        $owner = $post->getConnection();
-        $post->delete();
-        $this->secureAssetDeletion($path, $owner);
+        $this->destroyWithAsset($post, $path);
         $this->clearSiteCache();
 
         Alert::success('Success', 'Article permanently deleted.');

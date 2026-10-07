@@ -135,9 +135,7 @@ class TeacherController extends Controller
         $teacher = Teacher::findOrFail($id);
 
         $path = $teacher->photo;
-        $owner = $teacher->getConnection();
-        $teacher->delete();
-        $this->secureAssetDeletion($path, $owner);
+        $this->destroyWithAsset($teacher, $path);
         $this->clearSiteCache();
 
         Alert::success('Success', 'Teacher permanently deleted.');

@@ -10,10 +10,12 @@ use App\Models\Notice;
 use App\Models\SiteSetting;
 use App\Models\Teacher;
 use App\Models\Testimonial;
+use App\Support\TracksUploadTransactionContinuity;
 use App\Support\UploadTransactionSafety;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -169,6 +171,8 @@ trait InteractsWithAssets
         }
 
         if (File::exists($fullPath)) {
+            $pdo = $owner->getPdo();
+            $generation = $pdo instanceof TracksUploadTransactionContinuity ? $pdo->nativeTransactionGeneration() : null;
             if ($owner->transactionLevel() > 0) {
                 $this->afterAssetCommit($owner, fn (): bool => $this->deleteAsset($cleanPath, $owner));
 
@@ -181,6 +185,10 @@ trait InteractsWithAssets
 
             // Check if ANY other model or setting is still using this exact path
             if ($this->isAssetInUse($cleanPath, $owner)) {
+                return false;
+            }
+
+            if ($owner->getRawPdo() !== $pdo || ($generation !== null && $pdo->nativeTransactionGeneration() !== $generation)) {
                 return false;
             }
 
@@ -386,6 +394,27 @@ trait InteractsWithAssets
         return $this->deleteAsset($path, $owner);
     }
 
+    /** Capture native identity before deletion hooks can replace the database. */
+    protected function destroyWithAsset(Model $model, ?string $path): void
+    {
+        $owner = $model->getConnection();
+        $pdo = $owner->getPdo();
+        $level = $owner->transactionLevel();
+        $generation = $pdo instanceof TracksUploadTransactionContinuity ? $pdo->nativeTransactionGeneration() : null;
+        $model->delete();
+        if ($owner->getRawPdo() !== $pdo) {
+            return;
+        }
+        if ($generation !== null && $pdo->nativeTransactionGeneration() !== $generation) {
+            $completedModelRoot = $level === 0 && $owner->transactionLevel() === 0
+                && ! $pdo->inTransaction() && $pdo->nativeTransactionGeneration() === $generation + 2;
+            if (! $completedModelRoot) {
+                return;
+            }
+        }
+        $this->secureAssetDeletion($path, $owner);
+    }
+
     /**
      * Delete a replaced asset after the owning database record has been updated.
      */
@@ -402,7 +431,16 @@ trait InteractsWithAssets
     protected function afterAssetCommit(Connection $connection, Closure $callback): void
     {
         app(UploadTransactionSafety::class)->bindCallbacksToConnection($connection);
-        $connection->afterCommit(fn (): mixed => DB::usingConnection($connection->getName(), $callback));
+        $pdo = $connection->getPdo();
+        $generation = $pdo instanceof TracksUploadTransactionContinuity ? $pdo->nativeTransactionGeneration() : null;
+        $deferred = $connection->transactionLevel() > 0;
+        $connection->afterCommit(function () use ($connection, $callback, $pdo, $generation, $deferred): mixed {
+            if ($connection->getRawPdo() !== $pdo || ($generation !== null && $pdo->nativeTransactionGeneration() !== $generation + (int) $deferred)) {
+                return null;
+            }
+
+            return DB::usingConnection($connection->getName(), $callback);
+        });
     }
 
     /**

@@ -230,9 +230,7 @@ class CourseController extends Controller
         $course = Course::findOrFail($id);
         $path = $course->photo;
 
-        $owner = $course->getConnection();
-        $course->delete();
-        $this->secureAssetDeletion($path, $owner);
+        $this->destroyWithAsset($course, $path);
         $this->clearSiteCache();
 
         Alert::success('Success', 'Course permanently deleted.');

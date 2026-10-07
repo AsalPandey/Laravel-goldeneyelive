@@ -242,12 +242,7 @@ class NoticeController extends Controller
         $notice = Notice::findOrFail($id);
         $image = $notice->image;
 
-        $owner = $notice->getConnection();
-        $notice->delete();
-
-        if ($image) {
-            $this->secureAssetDeletion($image, $owner);
-        }
+        $this->destroyWithAsset($notice, $image);
 
         $this->clearSiteCache();
 

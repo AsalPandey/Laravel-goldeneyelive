@@ -141,9 +141,7 @@ class TestimonialController extends Controller
         $testimonial = Testimonial::findOrFail($id);
 
         $path = $testimonial->photo;
-        $owner = $testimonial->getConnection();
-        $testimonial->delete();
-        $this->secureAssetDeletion($path, $owner);
+        $this->destroyWithAsset($testimonial, $path);
         $this->clearSiteCache();
 
         Alert::success('Success', 'Testimonial permanently deleted.');

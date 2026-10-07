@@ -150,6 +150,106 @@ final class Ge0r312DurableDestructiveCleanupTest extends TestCase
         return $cases;
     }
 
+    public static function nativeIdentityCases(): array
+    {
+        $cases = [];
+        foreach (['notices' => [Notice::class, 'image'], 'categories' => [CourseCategory::class, 'image'], 'blog' => [BlogPost::class, 'image'], 'teachers' => [Teacher::class, 'photo'], 'testimonials' => [Testimonial::class, 'photo'], 'courses' => [Course::class, 'photo']] as $route => [$model, $field]) {
+            foreach (['after-route', 'deleted-hook'] as $at) {
+                $cases[$route.'-'.$at] = [$route, $model, $field, $at];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('nativeIdentityCases')]
+    public function test_destroy_retains_bytes_when_native_database_identity_changes(string $route, string $modelClass, string $field, string $at): void
+    {
+        $old = 'site/img/1730000000_NATIV.png';
+        file_put_contents(public_path($old), $this->bytes);
+        $model = $modelClass::factory()->create([$field => $old]);
+        config(['database.connections.native_identity' => array_replace(config('database.connections.sqlite'), ['database' => ':memory:'])]);
+        $peer = DB::connection('native_identity');
+        foreach ($this->owner->select("SELECT sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'") as $table) {
+            $peer->getPdo()->exec($table->sql);
+        }
+        $original = $this->owner->getPdo();
+        $this->owner->beginTransaction();
+        if ($at === 'deleted-hook') {
+            $modelClass::deleted(function () use ($peer): void {
+                $this->owner->setPdo($peer->getPdo());
+            });
+        }
+        try {
+            $this->delete(route('admin.'.$route.'.destroy', $model))->assertRedirect();
+            if ($at === 'after-route') {
+                $this->owner->setPdo($peer->getPdo());
+            }
+            $this->owner->beginTransaction();
+            $this->owner->commit();
+            $original->rollBack();
+            $this->owner->setPdo($original);
+            $this->assertSame($old, $this->owner->table($model->getTable())->where('id', $model->id)->value($field));
+            $this->assertSame(hash('sha256', $this->bytes), $this->hash($old));
+        } finally {
+            $modelClass::flushEventListeners();
+            if ($original->inTransaction()) {
+                $original->rollBack();
+            }
+            $this->owner->setPdo($original);
+        }
+    }
+
+    public function test_native_fresh_root_cannot_execute_stale_destroy_reference_checks(): void
+    {
+        $old = 'site/img/1730000000_FRESH.png';
+        file_put_contents(public_path($old), $this->bytes);
+        $notice = Notice::factory()->create(['image' => $old]);
+        $this->owner->beginTransaction();
+        $this->delete(route('admin.notices.destroy', $notice))->assertRedirect();
+        $pdo = $this->owner->getPdo();
+        $pdo->rollBack();
+        $pdo->beginTransaction();
+        $checks = [];
+        $this->owner->beforeExecuting(function (string $sql) use (&$checks): void {
+            if (str_contains($sql, 'exists')) {
+                $checks[] = $sql;
+            }
+        });
+        $this->owner->commit();
+        $this->assertSame([], $checks, 'A fresh native root must not release the original cleanup.');
+        $this->assertSame($old, $notice->fresh()->image);
+        $this->assertSame(hash('sha256', $this->bytes), $this->hash($old));
+    }
+
+    public function test_reference_query_native_identity_drift_retains_original_database_bytes(): void
+    {
+        $old = 'site/img/1730000000_QUERY.png';
+        file_put_contents(public_path($old), $this->bytes);
+        $notice = Notice::factory()->create(['image' => $old]);
+        Notice::factory()->create(['image' => $old]);
+        config(['database.connections.query_identity' => array_replace(config('database.connections.sqlite'), ['database' => ':memory:'])]);
+        $peer = DB::connection('query_identity');
+        foreach ($this->owner->select("SELECT sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'") as $table) {
+            $peer->getPdo()->exec($table->sql);
+        }
+        $original = $this->owner->getPdo();
+        $fired = false;
+        $this->owner->beforeExecuting(function (string $sql) use ($peer, &$fired): void {
+            if (! $fired && str_starts_with($sql, 'select') && str_contains($sql, '"site_settings"')) {
+                $fired = true;
+                $this->owner->setPdo($peer->getPdo());
+            }
+        });
+        try {
+            $this->delete(route('admin.notices.destroy', $notice))->assertRedirect();
+            $this->assertTrue($fired);
+            $this->assertSame(hash('sha256', $this->bytes), $this->hash($old));
+        } finally {
+            $this->owner->setPdo($original);
+        }
+    }
+
     #[DataProvider('destructionCases')]
     public function test_each_destroy_preserves_durable_bytes(string $route, string $modelClass, string $field, string $outcome): void
     {

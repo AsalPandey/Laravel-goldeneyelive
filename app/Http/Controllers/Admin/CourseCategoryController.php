@@ -133,9 +133,7 @@ class CourseCategoryController extends Controller
         }
 
         $path = $category->image;
-        $owner = $category->getConnection();
-        $category->delete();
-        $this->secureAssetDeletion($path, $owner);
+        $this->destroyWithAsset($category, $path);
 
         $this->clearSiteCache();
 
