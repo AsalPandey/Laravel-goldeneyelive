@@ -98,7 +98,7 @@ class TestimonialController extends Controller
 
         $this->persistWithUploadedAssets(fn (): bool => $testimonial->update($validated), $newPhotoUploaded ? [$validated['photo']] : [], $connection);
 
-        $this->afterAssetCommit($connection, fn (): bool => $this->deleteReplacedAsset($oldPhoto, $testimonial->photo));
+        $this->afterAssetCommit($connection, fn (): bool => $this->deleteReplacedAsset($oldPhoto, $testimonial->photo, $connection));
         $this->clearSiteCache();
 
         Alert::success('Success', 'Testimonial updated successfully.');
@@ -141,8 +141,9 @@ class TestimonialController extends Controller
         $testimonial = Testimonial::findOrFail($id);
 
         $path = $testimonial->photo;
+        $owner = $testimonial->getConnection();
         $testimonial->delete();
-        $this->secureAssetDeletion($path);
+        $this->secureAssetDeletion($path, $owner);
         $this->clearSiteCache();
 
         Alert::success('Success', 'Testimonial permanently deleted.');

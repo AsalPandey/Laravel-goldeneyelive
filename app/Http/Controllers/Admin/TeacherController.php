@@ -89,8 +89,8 @@ class TeacherController extends Controller
                 ]);
             }
 
-            $this->afterAssetCommit($connection, function () use ($oldPhoto, $teacher): void {
-                $this->deleteReplacedAsset($oldPhoto, $teacher->photo);
+            $this->afterAssetCommit($connection, function () use ($connection, $oldPhoto, $teacher): void {
+                $this->deleteReplacedAsset($oldPhoto, $teacher->photo, $connection);
                 $this->clearSiteCache();
             });
         });
@@ -135,8 +135,9 @@ class TeacherController extends Controller
         $teacher = Teacher::findOrFail($id);
 
         $path = $teacher->photo;
+        $owner = $teacher->getConnection();
         $teacher->delete();
-        $this->secureAssetDeletion($path);
+        $this->secureAssetDeletion($path, $owner);
         $this->clearSiteCache();
 
         Alert::success('Success', 'Teacher permanently deleted.');

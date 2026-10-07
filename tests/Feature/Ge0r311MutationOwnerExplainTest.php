@@ -528,7 +528,7 @@ final class Ge0r311MutationOwnerExplainTest extends TestCase
         $this->assertSame($peerRoot, $helperB->parent);
         $peer->commit();
         $this->assertSame(hash('sha256', $this->bytes), $this->hash($oldA));
-        $this->assertNull($this->hash($oldB));
+        $this->assertSame(hash('sha256', $this->bytes), $this->hash($oldB), 'Pending A can hide durable references; B cleanup must conservatively retain bytes.');
         $newB = $peer->table('testimonials')->where('id', $testimonial->id)->value('photo');
         $this->owner->rollBack();
         $this->assertSame($oldA, $this->owner->table('notices')->where('id', $notice->id)->value('image'));

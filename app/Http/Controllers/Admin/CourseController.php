@@ -184,8 +184,8 @@ class CourseController extends Controller
                         'course_name' => $course->name,
                     ]);
             }
-            $this->afterAssetCommit($connection, function () use ($oldPhoto, $course): void {
-                $this->deleteReplacedAsset($oldPhoto, $course->photo);
+            $this->afterAssetCommit($connection, function () use ($connection, $oldPhoto, $course): void {
+                $this->deleteReplacedAsset($oldPhoto, $course->photo, $connection);
                 $this->clearSiteCache();
             });
         }, [$uploadedPhoto], $owner);
@@ -230,8 +230,9 @@ class CourseController extends Controller
         $course = Course::findOrFail($id);
         $path = $course->photo;
 
+        $owner = $course->getConnection();
         $course->delete();
-        $this->secureAssetDeletion($path);
+        $this->secureAssetDeletion($path, $owner);
         $this->clearSiteCache();
 
         Alert::success('Success', 'Course permanently deleted.');

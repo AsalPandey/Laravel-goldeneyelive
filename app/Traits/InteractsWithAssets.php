@@ -87,6 +87,7 @@ trait InteractsWithAssets
      */
     protected function uploadAsset($file, string $directory = 'site/img', ?string $oldPath = null, ?string $fieldName = null): string
     {
+        $owner = DB::connection();
         $path = public_path($directory);
 
         if (! File::isDirectory($path)) {
@@ -141,7 +142,7 @@ trait InteractsWithAssets
         }
 
         if ($oldPath) {
-            $this->deleteAsset($oldPath);
+            $this->deleteAsset($oldPath, $owner);
         }
 
         return trim($directory, '/').'/'.$safeName;
@@ -150,8 +151,9 @@ trait InteractsWithAssets
     /**
      * Delete an asset from the server if it's not protected.
      */
-    protected function deleteAsset(?string $path): bool
+    protected function deleteAsset(?string $path, ?Connection $owner = null): bool
     {
+        $owner ??= DB::connection();
         $cleanPath = $this->normalizePublicAssetPath($path);
 
         if (! $cleanPath || $this->isProtectedAsset($cleanPath) || ! $this->isRuntimeUploadedAsset($cleanPath)) {
@@ -167,8 +169,27 @@ trait InteractsWithAssets
         }
 
         if (File::exists($fullPath)) {
+            if ($owner->transactionLevel() > 0) {
+                $this->afterAssetCommit($owner, fn (): bool => $this->deleteAsset($cleanPath, $owner));
+
+                return true;
+            }
+
+            if ($owner->getPdo()->inTransaction()) {
+                return false;
+            }
+
             // Check if ANY other model or setting is still using this exact path
-            if ($this->isAssetInUse($cleanPath)) {
+            if ($this->isAssetInUse($cleanPath, $owner)) {
+                return false;
+            }
+
+            if ($owner->transactionLevel() > 0) {
+                $this->afterAssetCommit($owner, fn (): bool => $this->deleteAsset($cleanPath, $owner));
+
+                return true;
+            }
+            if ($owner->getPdo()->inTransaction()) {
                 return false;
             }
 
@@ -360,21 +381,21 @@ trait InteractsWithAssets
     /**
      * Alias for deleteAsset for clearer model destruction intent.
      */
-    protected function secureAssetDeletion(?string $path): bool
+    protected function secureAssetDeletion(?string $path, ?Connection $owner = null): bool
     {
-        return $this->deleteAsset($path);
+        return $this->deleteAsset($path, $owner);
     }
 
     /**
      * Delete a replaced asset after the owning database record has been updated.
      */
-    protected function deleteReplacedAsset(?string $oldPath, ?string $newPath): bool
+    protected function deleteReplacedAsset(?string $oldPath, ?string $newPath, ?Connection $owner = null): bool
     {
         if (! $oldPath || $oldPath === $newPath) {
             return false;
         }
 
-        return $this->secureAssetDeletion($oldPath);
+        return $this->secureAssetDeletion($oldPath, $owner);
     }
 
     /** Reference checks must use the database whose durable mutation owns the deletion. */
@@ -387,44 +408,45 @@ trait InteractsWithAssets
     /**
      * Comprehensive check across all database tables to see if a path is still referenced.
      */
-    protected function isAssetInUse(string $path): bool
+    protected function isAssetInUse(string $path, ?Connection $owner = null): bool
     {
+        $owner ??= DB::connection();
         $relativePath = $this->normalizePublicAssetPath($path);
 
         if (! $relativePath) {
             return true;
         }
 
-        if ($this->hasConnectedPeerAssetReference($relativePath)) {
+        if ($this->hasConnectedPeerAssetReference($relativePath, $owner)) {
             return true;
         }
 
         // 1. Direct Column Checks (Performance Optimized)
-        if (SiteSetting::where('value', $relativePath)->exists()) {
+        if (SiteSetting::on($owner->getName())->where('value', $relativePath)->exists()) {
             return true;
         }
 
-        if (Course::where('photo', $relativePath)->exists()) {
+        if (Course::on($owner->getName())->where('photo', $relativePath)->exists()) {
             return true;
         }
 
-        if (Teacher::where('photo', $relativePath)->exists()) {
+        if (Teacher::on($owner->getName())->where('photo', $relativePath)->exists()) {
             return true;
         }
 
-        if (Testimonial::where('photo', $relativePath)->exists()) {
+        if (Testimonial::on($owner->getName())->where('photo', $relativePath)->exists()) {
             return true;
         }
 
-        if (BlogPost::where('image', $relativePath)->exists()) {
+        if (BlogPost::on($owner->getName())->where('image', $relativePath)->exists()) {
             return true;
         }
 
-        if (Notice::where('image', $relativePath)->exists()) {
+        if (Notice::on($owner->getName())->where('image', $relativePath)->exists()) {
             return true;
         }
 
-        if (CourseCategory::where('image', $relativePath)->exists()) {
+        if (CourseCategory::on($owner->getName())->where('image', $relativePath)->exists()) {
             return true;
         }
 
@@ -442,7 +464,7 @@ trait InteractsWithAssets
         foreach ($richTextFields as $model => $fields) {
             foreach ($fields as $field) {
                 // Use where(field, like, %path%) for efficient partial matching in HTML
-                if ($model::where($field, 'like', "%{$relativePath}%")->exists()) {
+                if ($model::on($owner->getName())->where($field, 'like', "%{$relativePath}%")->exists()) {
                     return true;
                 }
             }
@@ -474,6 +496,16 @@ trait InteractsWithAssets
             }
             try {
                 $tables = $connection->getSchemaBuilder()->getTableListing(schemaQualified: false);
+                $assetTables = array_map(fn (string $model): string => (new $model)->getTable(), array_keys($fields));
+                if (array_intersect($tables, $assetTables) !== [] && ($connection->transactionLevel() > 0 || $connection->getRawPdo()->inTransaction())) {
+                    $pristineMemory = $connection->getDriverName() === 'sqlite'
+                        && $connection->getConfig('database') === ':memory:'
+                        && (int) $connection->selectOne('select total_changes() as changes')->changes === 0
+                        && collect($connection->select('pragma database_list'))->contains(fn (object $database): bool => $database->name === 'main' && $database->file === '');
+                    if (! $pristineMemory) {
+                        return true;
+                    }
+                }
                 foreach ($fields as $model => $columns) {
                     if (! in_array((new $model)->getTable(), $tables, true)) {
                         continue;

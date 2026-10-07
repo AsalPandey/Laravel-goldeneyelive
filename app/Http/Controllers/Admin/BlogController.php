@@ -92,7 +92,7 @@ class BlogController extends Controller
             });
         } catch (\Throwable $exception) {
             if ($uploadedImage) {
-                DB::usingConnection($connection->getName(), fn (): bool => $this->secureAssetDeletion($uploadedImage));
+                DB::usingConnection($connection->getName(), fn (): bool => $this->secureAssetDeletion($uploadedImage, $connection));
             }
 
             throw $exception;
@@ -168,14 +168,14 @@ class BlogController extends Controller
                 }
                 $post->courses()->sync($courseIds);
 
-                $this->afterAssetCommit($connection, function () use ($oldImage, $newImage): void {
-                    $this->deleteReplacedAsset($oldImage, $newImage);
+                $this->afterAssetCommit($connection, function () use ($connection, $oldImage, $newImage): void {
+                    $this->deleteReplacedAsset($oldImage, $newImage, $connection);
                     $this->clearSiteCache();
                 });
             });
         } catch (\Throwable $exception) {
             if ($newImageUploaded) {
-                DB::usingConnection($connection->getName(), fn (): bool => $this->secureAssetDeletion($newImage));
+                DB::usingConnection($connection->getName(), fn (): bool => $this->secureAssetDeletion($newImage, $connection));
             }
 
             throw $exception;
@@ -191,8 +191,9 @@ class BlogController extends Controller
         $post = BlogPost::findOrFail($id);
 
         $path = $post->image;
+        $owner = $post->getConnection();
         $post->delete();
-        $this->secureAssetDeletion($path);
+        $this->secureAssetDeletion($path, $owner);
         $this->clearSiteCache();
 
         Alert::success('Success', 'Article permanently deleted.');

@@ -78,7 +78,7 @@ class NoticeController extends Controller
             });
         } catch (\Throwable $exception) {
             if ($uploadedImage) {
-                DB::usingConnection($connection->getName(), fn (): bool => $this->secureAssetDeletion($uploadedImage));
+                DB::usingConnection($connection->getName(), fn (): bool => $this->secureAssetDeletion($uploadedImage, $connection));
             }
 
             throw $exception;
@@ -182,8 +182,8 @@ class NoticeController extends Controller
                     }
                     $notice->update($validated);
 
-                    $this->afterAssetCommit($connection, function () use ($oldImage, $notice): void {
-                        $this->deleteReplacedAsset($oldImage, $notice->image);
+                    $this->afterAssetCommit($connection, function () use ($connection, $oldImage, $notice): void {
+                        $this->deleteReplacedAsset($oldImage, $notice->image, $connection);
                         $this->clearSiteCache();
                     });
                 }, [$uploadedImage], $owner);
@@ -242,10 +242,11 @@ class NoticeController extends Controller
         $notice = Notice::findOrFail($id);
         $image = $notice->image;
 
+        $owner = $notice->getConnection();
         $notice->delete();
 
         if ($image) {
-            $this->secureAssetDeletion($image);
+            $this->secureAssetDeletion($image, $owner);
         }
 
         $this->clearSiteCache();

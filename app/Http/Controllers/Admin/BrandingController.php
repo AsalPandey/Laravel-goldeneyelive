@@ -391,9 +391,9 @@ class BrandingController extends Controller
             $this->persistWithUploadedAssets(fn (Connection $connection): int => SiteSetting::on($connection->getName())->upsert($settingsData, ['key'], ['value', 'type']), $uploadedImages, $owner);
         }
 
-        $this->afterAssetCommit($owner, function () use ($replacedImages): void {
+        $this->afterAssetCommit($owner, function () use ($owner, $replacedImages): void {
             foreach ($replacedImages as $replacement) {
-                $this->deleteReplacedAsset($replacement['old'], $replacement['new']);
+                $this->deleteReplacedAsset($replacement['old'], $replacement['new'], $owner);
             }
         });
 
@@ -444,9 +444,9 @@ class BrandingController extends Controller
                 Testimonial::on($connection->getName())->where('photo', $oldPath)->update(['photo' => $newPath]);
                 Notice::on($connection->getName())->where('image', $oldPath)->update(['image' => $newPath]);
                 CourseCategory::on($connection->getName())->where('image', $oldPath)->update(['image' => $newPath]);
-                $this->afterAssetCommit($connection, function () use ($oldPath, $newPath, $wasReferenced): void {
+                $this->afterAssetCommit($connection, function () use ($connection, $oldPath, $newPath, $wasReferenced): void {
                     if (! $wasReferenced) {
-                        $this->deleteReplacedAsset($oldPath, $newPath);
+                        $this->deleteReplacedAsset($oldPath, $newPath, $connection);
                     }
                 });
             }, [$newPath], $owner);
@@ -467,6 +467,7 @@ class BrandingController extends Controller
 
     public function destroyAsset(Request $request)
     {
+        $owner = DB::connection();
         $requestedPath = $request->path;
 
         // Security: Prevent path traversal by ensuring the path is within site/img
@@ -477,7 +478,7 @@ class BrandingController extends Controller
         }
 
         // Safety: Prevent deleting assets currently in use by core site settings
-        $inUse = SiteSetting::whereIn('key', ['site_logo', 'site_favicon', 'hero_image', 'homepage_social_image', 'about_image'])
+        $inUse = SiteSetting::on($owner->getName())->whereIn('key', ['site_logo', 'site_favicon', 'hero_image', 'homepage_social_image', 'about_image'])
             ->where('value', $requestedPath)
             ->exists();
 
@@ -487,7 +488,7 @@ class BrandingController extends Controller
             return back();
         }
 
-        if ($this->deleteAsset($requestedPath)) {
+        if ($this->deleteAsset($requestedPath, $owner)) {
             $this->clearSiteCache();
             Alert::success('Asset Removed', 'The file was deleted from the server.');
 
@@ -499,6 +500,7 @@ class BrandingController extends Controller
 
     public function purgeAssets(Request $request)
     {
+        $owner = DB::connection();
         $this->clearSiteCache();
         $usedAssets = $this->getUsedAssets();
         $path = public_path('site/img');
@@ -515,7 +517,7 @@ class BrandingController extends Controller
             $filename = $file->getFilename();
 
             if (! isset($usedAssets[$filename]) && ! isset($usedAssets[$relativePath]) && ! $this->isProtectedAsset($relativePath)) {
-                if ($this->deleteAsset($relativePath)) {
+                if ($this->deleteAsset($relativePath, $owner)) {
                     $purgedCount++;
                 }
             }

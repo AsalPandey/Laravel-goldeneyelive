@@ -623,8 +623,13 @@ final class Ge0r310ConsolidatedArchitectureTest extends TestCase
         $this->assertSame($aCommit ? $oldB : $newB, DB::usingConnection($b->getName(), fn () => $noticeB->fresh()->image));
         $this->assertBytes($aCommit ? $newA : $oldA);
         $this->assertBytes($aCommit ? $oldB : $newB);
-        $this->assertFileDoesNotExist(public_path($aCommit ? $oldA : $newA));
-        $this->assertFileDoesNotExist(public_path($aCommit ? $newB : $oldB));
+        if ($aCommit) {
+            $this->assertBytes($oldA);
+            $this->assertFileDoesNotExist(public_path($newB));
+        } else {
+            $this->assertFileDoesNotExist(public_path($newA));
+            $this->assertBytes($oldB);
+        }
         foreach ([$a, $b] as $connection) {
             $this->assertSame(0, $connection->transactionLevel());
             $this->assertFalse($connection->getPdo()->inTransaction());

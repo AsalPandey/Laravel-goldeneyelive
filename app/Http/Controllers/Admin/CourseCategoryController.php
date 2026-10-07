@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\CategoryRequest;
 use App\Models\Course;
 use App\Models\CourseCategory;
 use App\Traits\InteractsWithAssets;
+use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use RealRashid\SweetAlert\Facades\Alert;
@@ -81,6 +82,7 @@ class CourseCategoryController extends Controller
     public function update(CategoryRequest $request, $id)
     {
         $category = CourseCategory::findOrFail($id);
+        $owner = $category->getConnection();
         $validated = $request->validated();
         $validated['order_priority'] = (int) ($validated['order_priority'] ?? 0);
 
@@ -90,15 +92,16 @@ class CourseCategoryController extends Controller
         $validated['image'] = $this->resolveAssetUpdate($request, 'image', 'site/img/categories', $category->image, 'remove_image');
         unset($validated['image_path'], $validated['remove_image']);
 
-        $category->update($validated);
-        $category->refresh();
-        $this->deleteReplacedAsset($oldImage, $category->image);
-
-        // Sync course de-normalized fields
-        Course::where('category_id', $id)->update([
-            'category' => $category->name,
-            'category_slug' => $category->slug,
-        ]);
+        $uploads = $request->hasFile('image') ? [$validated['image']] : [];
+        $this->persistWithUploadedAssets(function (Connection $connection) use ($category, $validated, $id, $oldImage): void {
+            $category->update($validated);
+            $category->refresh();
+            Course::on($connection->getName())->where('category_id', $id)->update([
+                'category' => $category->name,
+                'category_slug' => $category->slug,
+            ]);
+            $this->afterAssetCommit($connection, fn (): bool => $this->deleteReplacedAsset($oldImage, $category->image, $connection));
+        }, $uploads, $owner);
 
         $this->clearSiteCache();
 
@@ -130,8 +133,9 @@ class CourseCategoryController extends Controller
         }
 
         $path = $category->image;
+        $owner = $category->getConnection();
         $category->delete();
-        $this->secureAssetDeletion($path);
+        $this->secureAssetDeletion($path, $owner);
 
         $this->clearSiteCache();
 
