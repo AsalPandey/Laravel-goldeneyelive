@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\TestimonialRequest;
 use App\Models\Course;
 use App\Models\Testimonial;
 use App\Traits\InteractsWithAssets;
+use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
 use RealRashid\SweetAlert\Facades\Alert;
 
@@ -51,7 +52,7 @@ class TestimonialController extends Controller
         $validated['photo'] = $this->resolveAssetUpdate($request, 'photo', 'site/img/testimonials', null, 'remove_photo');
         unset($validated['photo_path'], $validated['remove_photo']);
 
-        $this->persistWithUploadedAssets(fn (): Testimonial => Testimonial::create($validated), $newPhotoUploaded ? [$validated['photo']] : []);
+        $this->persistWithUploadedAssets(fn (Connection $connection): Testimonial => Testimonial::on($connection->getName())->create($validated), $newPhotoUploaded ? [$validated['photo']] : []);
 
         $this->clearSiteCache();
 
@@ -80,6 +81,7 @@ class TestimonialController extends Controller
     public function update(TestimonialRequest $request, $id)
     {
         $testimonial = Testimonial::findOrFail($id);
+        $connection = $testimonial->getConnection();
         $oldPhoto = $testimonial->photo;
         $validated = $request->validated();
 
@@ -94,9 +96,9 @@ class TestimonialController extends Controller
         $validated['photo'] = $this->resolveAssetUpdate($request, 'photo', 'site/img/testimonials', $testimonial->photo, 'remove_photo');
         unset($validated['photo_path'], $validated['remove_photo']);
 
-        $this->persistWithUploadedAssets(fn (): bool => $testimonial->update($validated), $newPhotoUploaded ? [$validated['photo']] : []);
+        $this->persistWithUploadedAssets(fn (): bool => $testimonial->update($validated), $newPhotoUploaded ? [$validated['photo']] : [], $connection);
 
-        $this->afterAssetCommit(fn (): bool => $this->deleteReplacedAsset($oldPhoto, $testimonial->photo));
+        $this->afterAssetCommit($connection, fn (): bool => $this->deleteReplacedAsset($oldPhoto, $testimonial->photo));
         $this->clearSiteCache();
 
         Alert::success('Success', 'Testimonial updated successfully.');

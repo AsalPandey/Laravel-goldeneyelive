@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\NoticeRequest;
 use App\Models\Notice;
 use App\Support\CmsDateTime;
 use App\Traits\InteractsWithAssets;
+use Illuminate\Database\Connection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -50,6 +51,7 @@ class NoticeController extends Controller
 
     public function store(NoticeRequest $request)
     {
+        $connection = DB::connection();
         $validated = $request->validated();
         $validated['display_type'] ??= 'popup';
         $validated['display_version'] = 1;
@@ -66,17 +68,17 @@ class NoticeController extends Controller
         $uploadedImage = $request->hasFile('image') ? $validated['image'] : null;
 
         try {
-            $this->withPublicationLock(function () use ($validated): void {
-                DB::transaction(function () use ($validated): void {
-                    $this->deactivateCurrentNoticeFor($validated);
-                    Notice::create($validated);
+            $this->withPublicationLock(function () use ($connection, $validated): void {
+                $connection->transaction(function () use ($connection, $validated): void {
+                    DB::usingConnection($connection->getName(), fn () => $this->deactivateCurrentNoticeFor($validated));
+                    Notice::on($connection->getName())->create($validated);
 
                     DB::afterCommit(fn () => $this->clearSiteCache());
                 });
             });
         } catch (\Throwable $exception) {
             if ($uploadedImage) {
-                $this->secureAssetDeletion($uploadedImage);
+                DB::usingConnection($connection->getName(), fn (): bool => $this->secureAssetDeletion($uploadedImage));
             }
 
             throw $exception;
@@ -122,7 +124,7 @@ class NoticeController extends Controller
 
     public function update(NoticeRequest $request, int|string $id): RedirectResponse
     {
-        Notice::findOrFail($id);
+        $owner = Notice::findOrFail($id)->getConnection();
 
         $validated = $request->validated();
         $image = $this->resolveAssetUpdate($request, 'image', 'site/img/notices', null, 'remove_image');
@@ -133,10 +135,10 @@ class NoticeController extends Controller
         $persistenceStarted = false;
 
         try {
-            $this->withPublicationLock(function () use ($id, $validated, $image, $removeImage, $resetDismissalRequested, $uploadedImage, &$persistenceStarted): void {
+            $this->withPublicationLock(function () use ($owner, $id, $validated, $image, $removeImage, $resetDismissalRequested, $uploadedImage, &$persistenceStarted): void {
                 $persistenceStarted = true;
-                $this->persistWithUploadedAssets(function () use ($id, $validated, $image, $removeImage, $resetDismissalRequested): void {
-                    $notice = Notice::query()->lockForUpdate()->findOrFail($id);
+                $this->persistWithUploadedAssets(function (Connection $connection) use ($id, $validated, $image, $removeImage, $resetDismissalRequested): void {
+                    $notice = Notice::on($connection->getName())->lockForUpdate()->findOrFail($id);
                     $oldImage = $notice->image;
                     $validated['display_type'] = $validated['display_type'] ?? $notice->display_type ?? 'popup';
                     $validated['trigger_mode'] = $validated['trigger_mode'] ?? $notice->trigger_mode ?? 'delay_or_scroll';
@@ -176,19 +178,19 @@ class NoticeController extends Controller
                     }
 
                     if ($isExplicitActivation) {
-                        $this->deactivateCurrentNoticeFor($validated, $notice->getKey());
+                        DB::usingConnection($connection->getName(), fn () => $this->deactivateCurrentNoticeFor($validated, $notice->getKey()));
                     }
                     $notice->update($validated);
 
-                    $this->afterAssetCommit(function () use ($oldImage, $notice): void {
+                    $this->afterAssetCommit($connection, function () use ($oldImage, $notice): void {
                         $this->deleteReplacedAsset($oldImage, $notice->image);
                         $this->clearSiteCache();
                     });
-                }, [$uploadedImage]);
+                }, [$uploadedImage], $owner);
             });
         } catch (\Throwable $exception) {
             if (! $persistenceStarted) {
-                $this->compensateUploadedAssets([$uploadedImage]);
+                $this->compensateUploadedAssets([$uploadedImage], $owner);
             }
 
             throw $exception;

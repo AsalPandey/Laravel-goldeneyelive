@@ -8,7 +8,6 @@ use App\Models\Course;
 use App\Models\Teacher;
 use App\Traits\InteractsWithAssets;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use RealRashid\SweetAlert\Facades\Alert;
 
 class TeacherController extends Controller
@@ -72,6 +71,7 @@ class TeacherController extends Controller
     public function update(TeacherRequest $request, $id)
     {
         $teacher = Teacher::findOrFail($id);
+        $connection = $teacher->getConnection();
         $validated = $request->validated();
 
         $validated['is_featured'] = $request->boolean('is_featured');
@@ -80,16 +80,16 @@ class TeacherController extends Controller
         unset($validated['photo_path'], $validated['remove_photo']);
         $oldName = $teacher->name;
 
-        DB::transaction(function () use ($teacher, $validated, $oldName, $oldPhoto): void {
+        $connection->transaction(function () use ($connection, $teacher, $validated, $oldName, $oldPhoto): void {
             $teacher->update($validated);
 
             if ($oldName !== $teacher->name) {
-                Course::where('teacher_id', $teacher->id)->update([
+                Course::on($connection->getName())->where('teacher_id', $teacher->id)->update([
                     'instructor' => $teacher->name,
                 ]);
             }
 
-            $this->afterAssetCommit(function () use ($oldPhoto, $teacher): void {
+            $this->afterAssetCommit($connection, function () use ($oldPhoto, $teacher): void {
                 $this->deleteReplacedAsset($oldPhoto, $teacher->photo);
                 $this->clearSiteCache();
             });

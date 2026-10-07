@@ -62,6 +62,7 @@ class BlogController extends Controller
 
     public function store(BlogRequest $request)
     {
+        $connection = DB::connection();
         $validated = $request->validated();
         $courseIds = $validated['courses'] ?? [];
         unset($validated['courses'], $validated['courses_present']);
@@ -83,15 +84,15 @@ class BlogController extends Controller
         $uploadedImage = $request->hasFile('image') ? $validated['image'] : null;
 
         try {
-            DB::transaction(function () use ($validated, $courseIds): void {
-                $post = BlogPost::create($validated);
+            $connection->transaction(function () use ($connection, $validated, $courseIds): void {
+                $post = BlogPost::on($connection->getName())->create($validated);
                 $post->courses()->sync($courseIds);
 
                 DB::afterCommit(fn () => $this->clearSiteCache());
             });
         } catch (\Throwable $exception) {
             if ($uploadedImage) {
-                $this->secureAssetDeletion($uploadedImage);
+                DB::usingConnection($connection->getName(), fn (): bool => $this->secureAssetDeletion($uploadedImage));
             }
 
             throw $exception;
@@ -127,6 +128,7 @@ class BlogController extends Controller
     public function update(BlogRequest $request, $id)
     {
         $post = BlogPost::findOrFail($id);
+        $connection = $post->getConnection();
         $oldImage = $post->image;
         $oldSlug = $post->slug;
 
@@ -159,21 +161,21 @@ class BlogController extends Controller
         $newImageUploaded = $request->hasFile('image') && $newImage !== $oldImage;
 
         try {
-            DB::transaction(function () use ($post, $validated, $courseIds, $oldImage, $newImage, $oldSlug): void {
+            $connection->transaction(function () use ($connection, $post, $validated, $courseIds, $oldImage, $newImage, $oldSlug): void {
                 $post->update($validated);
                 if ($oldSlug !== $post->slug) {
-                    SlugRedirectService::recordSlugChange($post, $oldSlug, $post->slug);
+                    DB::usingConnection($connection->getName(), fn () => SlugRedirectService::recordSlugChange($post, $oldSlug, $post->slug));
                 }
                 $post->courses()->sync($courseIds);
 
-                $this->afterAssetCommit(function () use ($oldImage, $newImage): void {
+                $this->afterAssetCommit($connection, function () use ($oldImage, $newImage): void {
                     $this->deleteReplacedAsset($oldImage, $newImage);
                     $this->clearSiteCache();
                 });
             });
         } catch (\Throwable $exception) {
             if ($newImageUploaded) {
-                $this->secureAssetDeletion($newImage);
+                DB::usingConnection($connection->getName(), fn (): bool => $this->secureAssetDeletion($newImage));
             }
 
             throw $exception;

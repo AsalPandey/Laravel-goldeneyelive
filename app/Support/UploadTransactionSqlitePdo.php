@@ -152,7 +152,7 @@ final class UploadTransactionSqlitePdo extends Sqlite implements TracksUploadTra
                 if (trim($statement) === '') {
                     continue;
                 }
-                if (! $trigger && preg_match('/^\s*CREATE\s+(?:(?:TEMP|TEMPORARY)\s+)?TRIGGER\b/i', $statement) === 1) {
+                if (! $trigger && preg_match('/^\s*(?:EXPLAIN\s+(?:QUERY\s+PLAN\s+)?)?CREATE\s+(?:(?:TEMP|TEMPORARY)\s+)?TRIGGER\b/i', $statement) === 1) {
                     $trigger = true;
                     $statement = '';
 

@@ -207,17 +207,17 @@ trait InteractsWithAssets
      * Use Laravel's explicit commit boundary so a committing listener cannot discard
      * transaction bookkeeping before rollback. Nested uploads follow outer rollback.
      *
-     * @param  Closure(): mixed  $callback
+     * @param  Closure(Connection): mixed  $callback
      * @param  list<string|null>  $paths
      */
-    protected function persistWithUploadedAssets(Closure $callback, array $paths): mixed
+    protected function persistWithUploadedAssets(Closure $callback, array $paths, ?Connection $owner = null): mixed
     {
         $started = false;
         $committing = false;
         $root = null;
         $attempt = null;
         try {
-            $connection = DB::connection();
+            $connection = $owner ?? DB::connection();
             $startingLevel = $connection->transactionLevel();
             $safety = app(UploadTransactionSafety::class);
             $attempt = $safety->beginAttempt($connection);
@@ -247,7 +247,7 @@ trait InteractsWithAssets
                     unset($this->ownedUploads[$path]);
                 }
             });
-            $result = $callback();
+            $result = $callback($connection);
             $attempt->confirmCommitOwnership();
             $committing = true;
             $safety->committing($connection);
@@ -378,9 +378,8 @@ trait InteractsWithAssets
     }
 
     /** Reference checks must use the database whose durable mutation owns the deletion. */
-    protected function afterAssetCommit(Closure $callback): void
+    protected function afterAssetCommit(Connection $connection, Closure $callback): void
     {
-        $connection = DB::connection();
         app(UploadTransactionSafety::class)->bindCallbacksToConnection($connection);
         $connection->afterCommit(fn (): mixed => DB::usingConnection($connection->getName(), $callback));
     }

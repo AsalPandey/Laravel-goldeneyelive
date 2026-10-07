@@ -19,6 +19,7 @@ use Illuminate\Cache\Events\KeyForgotten;
 use Illuminate\Cache\FileStore;
 use Illuminate\Cache\MemcachedStore;
 use Illuminate\Cache\RedisStore;
+use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -100,8 +101,8 @@ class CourseController extends Controller
 
         $uploadedPhoto = $request->hasFile('photo') ? $validated['photo'] : null;
 
-        $this->persistWithUploadedAssets(function () use ($validated, $faqIds) {
-            $course = Course::create($validated);
+        $this->persistWithUploadedAssets(function (Connection $connection) use ($validated, $faqIds) {
+            $course = Course::on($connection->getName())->create($validated);
             $course->faqs()->sync($faqIds);
         }, [$uploadedPhoto]);
 
@@ -138,7 +139,7 @@ class CourseController extends Controller
 
     public function update(CourseRequest $request, int|string $id): RedirectResponse
     {
-        Course::findOrFail($id);
+        $owner = Course::findOrFail($id)->getConnection();
         $validated = $request->validated();
         $faqIds = $validated['faqs'] ?? [];
         unset($validated['faqs']);
@@ -160,34 +161,34 @@ class CourseController extends Controller
 
         $uploadedPhoto = $request->hasFile('photo') ? $photo : null;
 
-        $this->persistWithUploadedAssets(function () use ($id, $validated, $faqIds, $photo): void {
-            $course = Course::query()->lockForUpdate()->findOrFail($id);
+        $this->persistWithUploadedAssets(function (Connection $connection) use ($id, $validated, $faqIds, $photo): void {
+            $course = Course::on($connection->getName())->lockForUpdate()->findOrFail($id);
             $oldCourseName = $course->name;
             $oldPhoto = $course->photo;
             $oldSlug = $course->slug;
             $validated['photo'] = $photo ?? $oldPhoto;
             $course->update($validated);
             if ($oldSlug !== $course->slug) {
-                SlugRedirectService::recordSlugChange($course, $oldSlug, $course->slug);
+                DB::usingConnection($connection->getName(), fn () => SlugRedirectService::recordSlugChange($course, $oldSlug, $course->slug));
             }
             $course->faqs()->sync($faqIds);
 
-            JoinNowQuery::where('course_id', $course->id)->update([
+            JoinNowQuery::on($connection->getName())->where('course_id', $course->id)->update([
                 'course' => $course->name,
                 'course_slug' => $course->slug,
             ]);
 
             if ($oldCourseName !== $course->name) {
-                Testimonial::where('course_id', $course->id)
+                Testimonial::on($connection->getName())->where('course_id', $course->id)
                     ->update([
                         'course_name' => $course->name,
                     ]);
             }
-            $this->afterAssetCommit(function () use ($oldPhoto, $course): void {
+            $this->afterAssetCommit($connection, function () use ($oldPhoto, $course): void {
                 $this->deleteReplacedAsset($oldPhoto, $course->photo);
                 $this->clearSiteCache();
             });
-        }, [$uploadedPhoto]);
+        }, [$uploadedPhoto], $owner);
 
         Alert::success('Success', 'Course updated successfully.');
 
