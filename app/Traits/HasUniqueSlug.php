@@ -37,8 +37,23 @@ trait HasUniqueSlug
         }
 
         $allTaken = array_values(array_unique(array_merge($existingSlugs, $historicalSlugs)));
+        $isTaken = function (string $candidate) use ($connection, $allTaken, $id): bool {
+            if (! in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+                return in_array($candidate, $allTaken, true);
+            }
 
-        if (empty($allTaken) || ! in_array($slug, $allTaken, true)) {
+            if ($this->newQuery()->where('slug', $candidate)->where('id', '!=', $id)->exists()) {
+                return true;
+            }
+
+            return $connection->getSchemaBuilder()->hasTable('slug_redirects')
+                && SlugRedirect::on($connection->getName())->where('redirectable_type', $this->getMorphClass())
+                    ->where('old_slug', $candidate)
+                    ->when($id, fn ($query) => $query->where('redirectable_id', '!=', $id))
+                    ->exists();
+        };
+
+        if (! $isTaken($slug)) {
             return $slug;
         }
 
@@ -62,7 +77,7 @@ trait HasUniqueSlug
             $suffix = '-'.$number;
             $candidate = rtrim(mb_strcut($slug, 0, $maximumLength - strlen($suffix), 'UTF-8'), '-').$suffix;
             $number = $number === PHP_INT_MAX ? 1 : $number + 1;
-        } while (in_array($candidate, $allTaken, true));
+        } while ($isTaken($candidate));
 
         return $candidate;
     }
