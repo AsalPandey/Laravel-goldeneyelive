@@ -3,6 +3,7 @@
 namespace App\Traits;
 
 use App\Models\SlugRedirect;
+use App\Support\UploadTransactionSafety;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\Log;
 use PDO;
@@ -27,6 +28,7 @@ trait HasSlugRedirects
         }
         $canRestore = true;
         $committing = false;
+        $attempt = null;
         $restore = function () use ($snapshot, &$canRestore): void {
             if (! $canRestore) {
                 return;
@@ -38,7 +40,14 @@ trait HasSlugRedirects
             $this->unsetRelation('slugRedirects');
         };
         try {
-            $connection->beginTransaction();
+            $safety = app(UploadTransactionSafety::class);
+            $attempt = $safety->beginAttempt($connection);
+            try {
+                $attempt->begin();
+            } finally {
+                $attempt->restoreDispatcher();
+            }
+            $attempt->completedBeginning();
             $connection->afterRollBack($restore);
             $result = parent::delete();
             $committing = true;
@@ -46,7 +55,7 @@ trait HasSlugRedirects
 
             return $result;
         } catch (Throwable $exception) {
-            if ($connection->transactionLevel() > $startingLevel) {
+            if ($attempt?->mayRollbackConnection() && $connection->transactionLevel() > $startingLevel) {
                 if ($committing && $startingLevel === 0) {
                     $canRestore = false;
                     try {
@@ -57,7 +66,7 @@ trait HasSlugRedirects
                     }
                 }
                 try {
-                    $connection->rollBack($startingLevel);
+                    $attempt->rollbackPending();
                     $restore();
                 } catch (Throwable $rollbackFailure) {
                     try {
@@ -74,6 +83,9 @@ trait HasSlugRedirects
                 }
             }
             throw $exception;
+        } finally {
+            $attempt?->restoreDispatcher();
+            $attempt?->release();
         }
     }
 

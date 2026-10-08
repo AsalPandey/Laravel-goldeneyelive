@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\BlogPost;
+use App\Models\Course;
+use App\Models\SlugRedirect;
 use App\Models\Testimonial;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
@@ -57,6 +60,8 @@ final class Ge0r313FinalLocalCorrectionTest extends TestCase
             $connection->rollBack(0);
         }
         Testimonial::flushEventListeners();
+        Course::flushEventListeners();
+        BlogPost::flushEventListeners();
         $this->app['files']->deleteDirectory($this->directory);
         parent::tearDown();
     }
@@ -190,5 +195,100 @@ final class Ge0r313FinalLocalCorrectionTest extends TestCase
         $this->assertNull($this->hash($retired));
         $this->owner->commit();
         $this->assertSame($surviving, Testimonial::sole()->photo);
+    }
+
+    public static function slugDeletionCases(): array
+    {
+        $cases = [];
+        foreach (['course', 'blog'] as $model) {
+            foreach (['success', 'owned-failure', 'fresh-root', 'native-generation', 'different-pdo', 'foreign-child', 'owned-child', 'deleted-failure'] as $outcome) {
+                $cases[$model.'-'.$outcome] = [$model, $outcome];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('slugDeletionCases')]
+    public function test_slug_deletion_preserves_exact_transaction_ownership(string $family, string $outcome): void
+    {
+        $model = $family === 'course' ? Course::factory()->create() : BlogPost::factory()->create();
+        $class = $model::class;
+        $table = $model->getTable();
+        $history = SlugRedirect::create(['redirectable_type' => $class, 'redirectable_id' => $model->id, 'old_slug' => 'correction-history']);
+        $primary = new LogicException('Original slug deletion failure.');
+        $originalPdo = $this->owner->getPdo();
+        $generation = null;
+        if ($outcome !== 'success') {
+            $hook = function () use ($outcome, $primary, $originalPdo, &$generation): void {
+                $generation = $originalPdo->nativeTransactionGeneration();
+                if (in_array($outcome, ['fresh-root', 'different-pdo', 'foreign-child'], true)) {
+                    $this->owner->rollBack(0);
+                    if ($outcome === 'different-pdo') {
+                        config(['database.connections.slug_replacement' => array_replace(config('database.connections.sqlite'), ['database' => ':memory:'])]);
+                        $replacement = DB::connection('slug_replacement');
+                        $replacement->getSchemaBuilder()->create('site_settings', function (Blueprint $table): void {
+                            $table->id();
+                            $table->string('key');
+                            $table->text('value');
+                        });
+                        $this->owner->setPdo($replacement->getPdo());
+                    }
+                    $this->owner->beginTransaction();
+                } elseif ($outcome === 'native-generation') {
+                    $originalPdo->rollBack();
+                    $originalPdo->beginTransaction();
+                }
+                if (in_array($outcome, ['foreign-child', 'owned-child'], true)) {
+                    $this->owner->beginTransaction();
+                }
+                $this->owner->table('site_settings')->insert(['key' => 'callback_owned_fresh_work', 'value' => 'retain me']);
+                throw $primary;
+            };
+            if ($outcome === 'deleted-failure') {
+                $class::deleted($hook);
+            } else {
+                $class::deleting($hook);
+            }
+        }
+        try {
+            $this->delete(route($family === 'course' ? 'admin.courses.destroy' : 'admin.blog.destroy', $model))->assertRedirect();
+            $this->assertSame('success', $outcome);
+        } catch (LogicException $actual) {
+            $this->assertSame($primary, $actual);
+        }
+        $class::flushEventListeners();
+        $foreign = in_array($outcome, ['fresh-root', 'native-generation', 'different-pdo', 'foreign-child'], true);
+        if ($foreign) {
+            $this->assertSame($outcome === 'foreign-child' ? 2 : 1, $this->owner->transactionLevel());
+            $this->assertTrue($this->owner->getPdo()->inTransaction());
+            $this->assertSame('retain me', $this->owner->table('site_settings')->where('key', 'callback_owned_fresh_work')->value('value'));
+            if ($outcome === 'different-pdo') {
+                $this->assertNotSame($originalPdo, $this->owner->getPdo());
+            } else {
+                $this->assertSame($originalPdo, $this->owner->getPdo());
+                $this->assertGreaterThan($generation, $originalPdo->nativeTransactionGeneration());
+            }
+            while ($this->owner->transactionLevel() > 0) {
+                $this->owner->commit();
+            }
+            $this->assertSame('retain me', $this->owner->table('site_settings')->where('key', 'callback_owned_fresh_work')->value('value'));
+            if ($outcome === 'different-pdo') {
+                $this->owner->setPdo($originalPdo);
+            }
+        } else {
+            $this->assertSame(0, $this->owner->transactionLevel());
+            $this->assertFalse($this->owner->getPdo()->inTransaction());
+            $this->assertNull($this->owner->table('site_settings')->where('key', 'callback_owned_fresh_work')->value('value'));
+        }
+        if ($outcome === 'success') {
+            $this->assertDatabaseMissing($table, ['id' => $model->id]);
+            $this->assertModelMissing($history);
+        } else {
+            $this->assertDatabaseHas($table, ['id' => $model->id]);
+            $this->assertModelExists($history);
+        }
+        $this->assertSame(0, $this->owner->transactionLevel());
+        $this->assertFalse($this->owner->getPdo()->inTransaction());
     }
 }
