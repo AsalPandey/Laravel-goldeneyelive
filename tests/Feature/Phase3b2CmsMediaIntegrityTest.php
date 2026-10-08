@@ -11,7 +11,7 @@ use App\Models\Teacher;
 use App\Models\Testimonial;
 use App\Models\User;
 use App\Rules\PublicMediaPath;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
@@ -20,7 +20,7 @@ use Tests\TestCase;
 
 class Phase3b2CmsMediaIntegrityTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseMigrations;
 
     /** @var array<int, string> */
     private array $uploadedPublicFiles = [];
@@ -95,6 +95,7 @@ class Phase3b2CmsMediaIntegrityTest extends TestCase
             ->assertSee('site/img/logo.png', false);
 
         $category = CourseCategory::factory()->create(['image' => 'site/img/cat-2.jpg']);
+        Course::factory()->create(['category_id' => $category->id, 'status' => 'active', 'slug' => 'fixture-public-child']);
         $this->actingAs($this->admin)
             ->put(route('admin.categories.update', $category), $this->categoryPayload($category, [
                 'image_path' => $category->image,

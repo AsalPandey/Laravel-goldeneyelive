@@ -6,13 +6,13 @@ use App\Models\Course;
 use App\Models\CourseCategory;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 class SafeDeletionTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseMigrations;
 
     public function test_default_assets_are_not_deleted_when_course_is_deleted()
     {

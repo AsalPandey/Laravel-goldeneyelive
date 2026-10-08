@@ -349,7 +349,7 @@ namespace Tests\Feature {
             }
             $this->assertSame($a, Course::sole()->photo);
             $this->assertFileExists(public_path($a));
-            $this->assertFileDoesNotExist(public_path($b));
+            $this->assertFileExists(public_path($b), 'A connected non-pristine pending peer requires conservative retention.');
             $this->assertSame([], $outer->owned());
             $this->assertSame([], $inner->owned());
             $this->assertSame(0, $second->table('uploads')->count());

@@ -8,12 +8,12 @@ use App\Support\CanonicalUrl;
 use App\Support\PublicSiteCache;
 use Carbon\Carbon;
 use Database\Seeders\RoleSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Tests\TestCase;
 
 class ScheduledBlogPublicationReliabilityTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseMigrations;
 
     private User $admin;
 

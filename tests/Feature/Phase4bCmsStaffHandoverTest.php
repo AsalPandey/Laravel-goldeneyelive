@@ -158,7 +158,8 @@ class Phase4bCmsStaffHandoverTest extends TestCase
     public function test_structured_homepage_and_audience_fields_render_at_their_exact_public_consumers(): void
     {
         $course = Course::factory()->create(['status' => 'active']);
-        CourseCategory::factory()->create(['status' => 'active']);
+        $category = CourseCategory::factory()->create(['status' => 'active']);
+        Course::factory()->create(['category_id' => $category->id, 'status' => 'active', 'slug' => 'fixture-public-child']);
         Teacher::factory()->create(['status' => 'active']);
         Testimonial::factory()->create([
             'course_name' => $course->name,
