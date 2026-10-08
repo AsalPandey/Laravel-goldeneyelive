@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\BlogPost;
 use App\Models\Course;
+use App\Models\SiteSetting;
 use App\Models\SlugRedirect;
 use App\Models\Testimonial;
 use App\Models\User;
@@ -290,5 +291,86 @@ final class Ge0r313FinalLocalCorrectionTest extends TestCase
         }
         $this->assertSame(0, $this->owner->transactionLevel());
         $this->assertFalse($this->owner->getPdo()->inTransaction());
+    }
+
+    public static function vaultShapes(): array
+    {
+        $cases = [];
+        foreach (['delete', 'replace'] as $operation) {
+            foreach (['valid', 'missing', 'null', 'array', 'nested-array', 'integer', 'boolean', 'empty'] as $shape) {
+                $cases[$operation.'-'.$shape] = [$operation, $shape];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('vaultShapes')]
+    public function test_media_vault_validates_path_shape_before_file_operations(string $operation, string $shape): void
+    {
+        $this->withExceptionHandling();
+        $old = 'site/img/1730000000_SHAPE.png';
+        file_put_contents(public_path($old), $this->bytes);
+        $setting = SiteSetting::factory()->create(['key' => 'shape_reference', 'value' => $old]);
+        $before = $this->owner->table('site_settings')->orderBy('id')->get()->toArray();
+        $field = $operation === 'delete' ? 'path' : 'replace_path';
+        $payload = $shape === 'missing' ? [] : [$field => match ($shape) {
+            'valid' => $old,
+            'null' => null,
+            'array' => [$old],
+            'nested-array' => [[$old]],
+            'integer' => 123,
+            'boolean' => true,
+            'empty' => '',
+        }];
+        if ($operation === 'replace') {
+            $payload['image'] = $this->image();
+            $response = $this->postJson(route('admin.branding.asset.store'), $payload);
+        } else {
+            $response = $this->deleteJson(route('admin.branding.asset.destroy'), $payload);
+        }
+        $valid = $shape === 'valid' || ($operation === 'replace' && in_array($shape, ['missing', 'null', 'empty'], true));
+        if ($valid) {
+            $response->assertRedirect();
+        } else {
+            $response->assertUnprocessable()->assertJsonValidationErrors($field);
+        }
+        $this->assertSame(hash('sha256', $this->bytes), $this->hash($old));
+        if ($operation === 'replace' && $shape === 'valid') {
+            $new = $setting->fresh()->value;
+            $this->assertNotSame($old, $new);
+            $this->assertSame(hash('sha256', $this->bytes), $this->hash($new));
+        } else {
+            $this->assertEquals($before, $this->owner->table('site_settings')->orderBy('id')->get()->toArray());
+        }
+        $this->assertCount($operation === 'replace' && $valid ? 2 : 1, glob(public_path('site/img/*.png')));
+        $this->assertSame(0, $this->owner->transactionLevel());
+        $this->assertFalse($this->owner->getPdo()->inTransaction());
+    }
+
+    public static function vaultDeletionControls(): array
+    {
+        return ['unreferenced' => ['free'], 'protected-setting' => ['protected'], 'shared-reference' => ['shared'], 'traversal' => ['traversal'], 'outside-vault' => ['outside']];
+    }
+
+    #[DataProvider('vaultDeletionControls')]
+    public function test_media_vault_string_paths_preserve_eligibility_and_reference_guards(string $case): void
+    {
+        $old = 'site/img/1730000000_VALID.png';
+        file_put_contents(public_path($old), $this->bytes);
+        if ($case === 'protected') {
+            SiteSetting::factory()->create(['key' => 'hero_image', 'value' => $old]);
+        } elseif ($case === 'shared') {
+            Testimonial::factory()->create(['photo' => $old]);
+        }
+        $requested = match ($case) {
+            'traversal' => 'site/img/../1730000000_VALID.png',
+            'outside' => 'other/1730000000_VALID.png',
+            default => $old,
+        };
+        $before = SiteSetting::count();
+        $this->delete(route('admin.branding.asset.destroy'), ['path' => $requested])->assertRedirect();
+        $this->assertSame($case === 'free' ? null : hash('sha256', $this->bytes), $this->hash($old));
+        $this->assertSame($before, SiteSetting::count());
     }
 }

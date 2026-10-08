@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\BrandingRequest;
+use App\Http\Requests\Admin\DestroyAssetRequest;
+use App\Http\Requests\Admin\StoreAssetRequest;
 use App\Models\BlogPost;
 use App\Models\Course;
 use App\Models\CourseCategory;
@@ -422,17 +424,15 @@ class BrandingController extends Controller
     /**
      * Asset Vault Management (Upload/Replace/Delete)
      */
-    public function storeAsset(Request $request)
+    public function storeAsset(StoreAssetRequest $request): RedirectResponse
     {
         $owner = DB::connection();
-        $imageLimit = SiteSetting::getImageSizeLimit();
-        $request->validate(['image' => "required|image|mimes:jpeg,png,jpg,gif|max:{$imageLimit}"]);
         $file = $request->file('image');
+        $oldPath = $request->validated('replace_path');
 
-        if ($request->has('replace_path') && $request->replace_path) {
+        if ($oldPath) {
             abort_unless(auth()->user()->hasRole('Admin'), 403);
 
-            $oldPath = $request->replace_path;
             $wasReferenced = $this->isAssetInUse($oldPath);
             $newPath = $this->uploadAsset($file, 'site/img');
 
@@ -465,10 +465,10 @@ class BrandingController extends Controller
         return back();
     }
 
-    public function destroyAsset(Request $request)
+    public function destroyAsset(DestroyAssetRequest $request): RedirectResponse
     {
         $owner = DB::connection();
-        $requestedPath = $request->path;
+        $requestedPath = $request->validated('path');
 
         // Security: Prevent path traversal by ensuring the path is within site/img
         if (str_contains($requestedPath, '..') || ! str_starts_with($requestedPath, 'site/img/')) {
