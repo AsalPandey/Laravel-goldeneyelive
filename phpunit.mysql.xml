@@ -5,6 +5,10 @@
     <testsuites>
         <testsuite name="GE-0G">
             <file>tests/Feature/Ge0gNativeRuntimeTest.php</file>
+            <file>tests/Feature/Ge0gRuntimePreflightTest.php</file>
+            <file>tests/Feature/Ge0gMySqlApplicationTest.php</file>
+            <file>tests/Feature/Ge0gG03ReconnectIntegrityTest.php</file>
+            <file>tests/Feature/Ge0gMySqlSlugCollationTest.php</file>
         </testsuite>
     </testsuites>
     <php>

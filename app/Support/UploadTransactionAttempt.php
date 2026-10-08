@@ -39,6 +39,11 @@ final class UploadTransactionAttempt implements Dispatcher
 
     private bool $nativeRollbackProven = false;
 
+    private bool $rollbackCompensationAuthorized = false;
+
+    /** @var list<DatabaseTransactionRecord> */
+    private array $recordsBeforeRollbackMarker = [];
+
     private bool $guardingCommit = false;
 
     private bool $expectsRootCommit = false;
@@ -60,6 +65,8 @@ final class UploadTransactionAttempt implements Dispatcher
     private bool $beginningUncertain = true;
 
     private bool $dispatchingBeginning = false;
+
+    private bool $beginningListenersRan = false;
 
     private int $prestartDepth = 0;
 
@@ -303,6 +310,7 @@ final class UploadTransactionAttempt implements Dispatcher
                 $this->failure = $exception;
             }
 
+            $this->beginningListenersRan = $this->beginningListenersRan || ($this->events?->hasListeners(TransactionBeginning::class) ?? false);
             $this->dispatchingBeginning = true;
             try {
                 return $this->events?->dispatch($event, $payload, $halt);
@@ -333,6 +341,10 @@ final class UploadTransactionAttempt implements Dispatcher
             $this->execute('RELEASE SAVEPOINT '.$this->marker);
         }
         $this->markerCreated = false;
+        $this->recordsBeforeRollbackMarker = array_merge(
+            $this->manager->getPendingTransactions()->all(),
+            $this->manager->getCommittedTransactions()->all(),
+        );
         $this->createMarker();
         $this->restoreBeginningSafety();
     }
@@ -372,7 +384,12 @@ final class UploadTransactionAttempt implements Dispatcher
             }
             $this->execute('ROLLBACK TO SAVEPOINT '.$this->marker);
             $this->nativeRollbackProven = true;
+            $this->rollbackCompensationAuthorized = true;
             if ($isStaged) {
+                if ($this->beginningListenersRan) {
+                    $this->beginningUncertain = true;
+                    $this->safety->uncertain($this->root);
+                }
                 $reverted = $staged->filter(function (DatabaseTransactionRecord $record): bool {
                     if ($record->connection !== $this->record->connection) {
                         return false;
@@ -391,7 +408,7 @@ final class UploadTransactionAttempt implements Dispatcher
                 }
                 try {
                     $this->executeRollbackCallbacks($reverted->sortByDesc(fn (DatabaseTransactionRecord $record): int => $record->level)
-                        ->flatMap(fn (DatabaseTransactionRecord $record): array => $record->getCallbacksForRollback())->all());
+                        ->flatMap(fn (DatabaseTransactionRecord $record): array => $record->getCallbacksForRollback())->all(), $reverted->all(), true);
                 } catch (Throwable $exception) {
                     $this->failure = $exception;
                 }
@@ -420,6 +437,43 @@ final class UploadTransactionAttempt implements Dispatcher
     public function mayCompensateAfterRollback(): bool
     {
         return ! $this->commitOwnershipLost && ! $this->rollbackCallbacksRan && ! $this->descendantCallbacksRan;
+    }
+
+    /** The exact retired record must still own this native root, including after helper completion. */
+    public function proveRetiringRollback(DatabaseTransactionRecord $record, int $toLevel): bool
+    {
+        if ($record !== $this->record || $this->originalRootDurable || $this->commitOwnershipLost
+            || $this->descendantCallbacksRan || ! $this->helperOwned || ! $this->usesOriginalManager()
+            || $this->connection->getRawPdo() !== $this->pdo || ! $this->pdo instanceof TracksUploadTransactionContinuity
+            || ! $this->pdo->inTransaction() || $this->nativeGeneration === null
+            || $this->pdo->nativeTransactionGeneration() !== $this->nativeGeneration) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public function authorizeRollbackCompensation(): void
+    {
+        $this->rollbackCompensationAuthorized = true;
+    }
+
+    /** @param list<DatabaseTransactionRecord> $records */
+    private function authorizeDetachedRollbackCompensation(array $records, self $owner, bool $privateMarkerOnly): void
+    {
+        if (in_array($this->record, $records, true) && $this->pdo === $owner->pdo
+            && $this->root === $owner->root && $this->manager === $owner->manager
+            && (! $privateMarkerOnly || $this->record === $owner->record || ! in_array($this->record, $owner->recordsBeforeRollbackMarker, true))) {
+            $this->rollbackCompensationAuthorized = true;
+        }
+    }
+
+    public function consumeRollbackCompensationAuthorization(): bool
+    {
+        $authorized = $this->rollbackCompensationAuthorized;
+        $this->rollbackCompensationAuthorized = false;
+
+        return $authorized;
     }
 
     public function arbitraryRollbackCode(): void
@@ -608,6 +662,8 @@ final class UploadTransactionAttempt implements Dispatcher
         $this->retiringPending = true;
         $this->delayedRollbackEvents = [];
         $this->connection->setEventDispatcher($this);
+        $rollbackManager = (new ReflectionProperty(Connection::class, 'transactionsManager'))->getValue($this->connection);
+        $rollbackSequence = $rollbackManager instanceof UploadRollbackTransactionsManager ? $rollbackManager->nativeRollbackSequence() : null;
         try {
             $this->connection->rollBack($this->startingLevel);
         } catch (Throwable $exception) {
@@ -631,7 +687,10 @@ final class UploadTransactionAttempt implements Dispatcher
         }
         $events = $this->delayedRollbackEvents;
         $this->delayedRollbackEvents = [];
-        $this->executeRollbackCallbacks($callbacks);
+        $completeIntervalProven = $rollbackSequence !== null
+            && (new ReflectionProperty(Connection::class, 'transactionsManager'))->getValue($this->connection) === $rollbackManager
+            && $rollbackManager->nativeRollbackSequence() === $rollbackSequence + 1;
+        $this->executeRollbackCallbacks($callbacks, $records, ! $completeIntervalProven);
         foreach ($events as $event) {
             $delegate?->dispatch($event['event'], $event['payload'], $event['halt']);
         }
@@ -641,9 +700,19 @@ final class UploadTransactionAttempt implements Dispatcher
      * Mark the entire batch before even an earlier internal compensation callback runs.
      *
      * @param  list<callable>  $callbacks
+     * @param  list<DatabaseTransactionRecord>  $records
      */
-    private function executeRollbackCallbacks(array $callbacks): void
+    private function executeRollbackCallbacks(array $callbacks, array $records, bool $privateMarkerOnly = true): void
     {
+        if ($privateMarkerOnly && $this->beginningListenersRan) {
+            $this->beginningUncertain = true;
+            $this->safety->uncertain($this->root);
+        }
+        if ($this->nativeRollbackProven) {
+            foreach ($callbacks as $callback) {
+                $this->safety->compensationAttempt($callback)?->authorizeDetachedRollbackCompensation($records, $this, $privateMarkerOnly);
+            }
+        }
         if ($this->root !== null) {
             $this->safety->protectRollback($this->connection, $this->root, $callbacks, $this);
         }

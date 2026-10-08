@@ -2,15 +2,24 @@
 
 namespace App\Support;
 
+use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseTransactionRecord;
 use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Support\Collection;
 use ReflectionProperty;
+use Throwable;
 
 /** Protect and retire the complete original batch before fallible rollback callbacks. */
 final class UploadRollbackTransactionsManager extends DatabaseTransactionsManager
 {
+    /** @var list<array{callback: Closure, record: DatabaseTransactionRecord}> */
+    private array $rollbackAuthorization = [];
+
+    private ?int $rollbackTarget = null;
+
+    private int $nativeRollbackSequence = 0;
+
     public function __construct(private readonly DatabaseTransactionsManager $manager, private readonly Connection $connection) {}
 
     public function underlyingManager(): DatabaseTransactionsManager
@@ -38,7 +47,8 @@ final class UploadRollbackTransactionsManager extends DatabaseTransactionsManage
         $this->manager->stageTransactions($connection, $levelBeingCommitted);
     }
 
-    public function rollback(mixed $connection, mixed $newTransactionLevel): void
+    /** @return array{Collection, ?DatabaseTransactionRecord} */
+    private function retiringRecords(mixed $connection, int $newTransactionLevel): array
     {
         $currentProperty = new ReflectionProperty(DatabaseTransactionsManager::class, 'currentTransaction');
         $current = $currentProperty->getValue($this->manager);
@@ -68,7 +78,88 @@ final class UploadRollbackTransactionsManager extends DatabaseTransactionsManage
                 $survivor = $survivor->parent;
             }
         }
+
+        return [$records, $survivor];
+    }
+
+    public function discardRollbackAuthorization(): void
+    {
+        $this->rollbackAuthorization = [];
+        $this->rollbackTarget = null;
+    }
+
+    /**
+     * Select exact retiring operations whose original native owner still matches.
+     *
+     * @return list<array{callback: Closure, record: DatabaseTransactionRecord}>
+     */
+    public function prepareNativeRollback(int $toLevel): array
+    {
+        [$records] = $this->retiringRecords($this->connection->getName(), $toLevel);
         $safety = app(UploadTransactionSafety::class);
+        $candidates = [];
+        foreach ($records as $record) {
+            foreach ($record->getCallbacksForRollback() as $callback) {
+                if ($attempt = $safety->compensationAttempt($callback)) {
+                    $candidates[] = ['callback' => $callback, 'record' => $record, 'attempt' => $attempt];
+                }
+            }
+        }
+        $authorized = [];
+        foreach ($candidates as $candidate) {
+            try {
+                if ($candidate['attempt']->proveRetiringRollback($candidate['record'], $toLevel)) {
+                    $authorized[] = ['callback' => $candidate['callback'], 'record' => $candidate['record']];
+                }
+            } catch (Throwable) {
+                // Missing or unavailable private evidence retains this operation's bytes.
+            }
+        }
+
+        return $authorized;
+    }
+
+    /** @param list<array{callback: Closure, record: DatabaseTransactionRecord}> $callbacks */
+    public function authorizeNativeRollback(int $toLevel, array $callbacks): void
+    {
+        $this->nativeRollbackSequence++;
+        $this->rollbackTarget = $toLevel;
+        $this->rollbackAuthorization = $callbacks;
+    }
+
+    public function nativeRollbackSequence(): int
+    {
+        return $this->nativeRollbackSequence;
+    }
+
+    public function rollback(mixed $connection, mixed $newTransactionLevel): void
+    {
+        $authorization = $connection === $this->connection->getName() && $this->rollbackTarget === (int) $newTransactionLevel
+            ? $this->rollbackAuthorization : [];
+        $this->discardRollbackAuthorization();
+        [$records, $survivor] = $this->retiringRecords($connection, (int) $newTransactionLevel);
+        $currentProperty = new ReflectionProperty(DatabaseTransactionsManager::class, 'currentTransaction');
+        $current = $currentProperty->getValue($this->manager);
+        $safety = app(UploadTransactionSafety::class);
+        foreach ($records as $record) {
+            foreach ($record->getCallbacksForRollback() as $callback) {
+                if ($attempt = $safety->compensationAttempt($callback)) {
+                    $authorized = false;
+                    foreach ($authorization as $proof) {
+                        $authorized = $authorized || ($proof['callback'] === $callback && $proof['record'] === $record);
+                    }
+                    if ($authorized) {
+                        $attempt->authorizeRollbackCompensation();
+                    } else {
+                        $root = $record;
+                        while ($root->parent !== null) {
+                            $root = $root->parent;
+                        }
+                        $safety->uncertain($root);
+                    }
+                }
+            }
+        }
         $callbacks = $records->flatMap(fn (DatabaseTransactionRecord $record): array => $record->getCallbacksForRollback())->all();
         $protectedRoots = new \WeakMap;
         foreach ($records as $record) {

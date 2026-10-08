@@ -270,7 +270,7 @@ trait InteractsWithAssets
                         unset($this->ownedUploads[$path]);
                     }
                 }
-            }));
+            }, $attempt));
             $connection->afterCommit(function () use ($paths): void {
                 foreach ($paths as $path) {
                     unset($this->ownedUploads[$path]);

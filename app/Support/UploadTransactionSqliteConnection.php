@@ -2,11 +2,14 @@
 
 namespace App\Support;
 
+use App\Concerns\ProvesUploadRollback;
 use Illuminate\Database\SQLiteConnection;
 
 /** Validate the actual write-handle selection after event return values retire. */
 final class UploadTransactionSqliteConnection extends SQLiteConnection implements GuardsUploadTransactionCommit
 {
+    use ProvesUploadRollback;
+
     /** @var array<int, UploadTransactionAttempt> */
     private array $commitGuards = [];
 

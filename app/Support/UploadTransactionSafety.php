@@ -23,7 +23,7 @@ final class UploadTransactionSafety
     /** @var WeakMap<Connection, list<UploadTransactionAttempt>> */
     private WeakMap $attempts;
 
-    /** @var WeakMap<Closure, true> */
+    /** @var WeakMap<Closure, UploadTransactionAttempt> */
     private WeakMap $compensationCallbacks;
 
     public function __construct()
@@ -51,11 +51,22 @@ final class UploadTransactionSafety
         }
     }
 
-    public function compensationCallback(Closure $callback): Closure
+    public function compensationCallback(Closure $callback, UploadTransactionAttempt $attempt): Closure
     {
-        $this->compensationCallbacks[$callback] = true;
+        $guarded = function () use ($callback, $attempt): void {
+            if (! $attempt->consumeRollbackCompensationAuthorization() && $attempt->root !== null) {
+                $this->uncertain($attempt->root);
+            }
+            $callback();
+        };
+        $this->compensationCallbacks[$guarded] = $attempt;
 
-        return $callback;
+        return $guarded;
+    }
+
+    public function compensationAttempt(callable $callback): ?UploadTransactionAttempt
+    {
+        return $callback instanceof Closure ? ($this->compensationCallbacks[$callback] ?? null) : null;
     }
 
     public function isCompensationCallback(callable $callback): bool

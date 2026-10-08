@@ -2,10 +2,13 @@
 
 namespace App\Support;
 
+use App\Concerns\ProvesUploadRollback;
 use Illuminate\Database\MySqlConnection;
 
 final class UploadTransactionMySqlConnection extends MySqlConnection implements GuardsUploadTransactionCommit
 {
+    use ProvesUploadRollback;
+
     /** @var array<int, UploadTransactionAttempt> */
     private array $commitGuards = [];
 
