@@ -248,7 +248,7 @@ final class UploadTransactionAttempt implements Dispatcher
             }
             if ($ownsBoundary) {
                 $this->confirmCommitOwnership();
-                if (! $this->connection instanceof UploadTransactionSqliteConnection) {
+                if (! $this->connection instanceof GuardsUploadTransactionCommit) {
                     $this->rejectCommit('Upload transaction native continuity is unavailable.');
                 }
                 $this->connection->protectNativeCommit($this);
@@ -505,7 +505,7 @@ final class UploadTransactionAttempt implements Dispatcher
             }
             throw $primary;
         } finally {
-            if ($this->connection instanceof UploadTransactionSqliteConnection) {
+            if ($this->connection instanceof GuardsUploadTransactionCommit) {
                 $this->connection->retireNativeCommit($this);
             }
             if ($this->pdo instanceof TracksUploadTransactionContinuity) {

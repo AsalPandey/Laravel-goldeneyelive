@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Support\UploadTransactionMySqlConnection;
+use App\Support\UploadTransactionMySqlConnector;
 use App\Support\UploadTransactionSafety;
 use App\Support\UploadTransactionSqliteConnection;
 use App\Support\UploadTransactionSqliteConnector;
@@ -26,6 +28,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind('db.connector.sqlite', UploadTransactionSqliteConnector::class);
         Connection::resolverFor('sqlite', static fn (PDO|Closure $pdo, string $database, string $prefix, array $config): UploadTransactionSqliteConnection => new UploadTransactionSqliteConnection($pdo, $database, $prefix, $config));
+        $this->app->bind('db.connector.mysql', UploadTransactionMySqlConnector::class);
+        Connection::resolverFor('mysql', static fn (PDO|Closure $pdo, string $database, string $prefix, array $config): UploadTransactionMySqlConnection => new UploadTransactionMySqlConnection($pdo, $database, $prefix, $config));
     }
 
     /**

@@ -5,7 +5,7 @@ namespace App\Support;
 use Illuminate\Database\SQLiteConnection;
 
 /** Validate the actual write-handle selection after event return values retire. */
-final class UploadTransactionSqliteConnection extends SQLiteConnection
+final class UploadTransactionSqliteConnection extends SQLiteConnection implements GuardsUploadTransactionCommit
 {
     /** @var array<int, UploadTransactionAttempt> */
     private array $commitGuards = [];
