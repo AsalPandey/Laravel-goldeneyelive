@@ -1,7 +1,8 @@
 <?php
 
+use App\Support\CaptureHttpRequest;
 use Illuminate\Foundation\Application;
-use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 define('LARAVEL_START', microtime(true));
 
@@ -17,4 +18,12 @@ require __DIR__.'/../vendor/autoload.php';
 /** @var Application $app */
 $app = require_once __DIR__.'/../bootstrap/app.php';
 
-$app->handleRequest(Request::capture());
+$request = CaptureHttpRequest::capture();
+
+if ($request instanceof Response) {
+    $request->send();
+
+    return;
+}
+
+$app->handleRequest($request);
