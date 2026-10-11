@@ -25,7 +25,9 @@ class Phase9ProductionReadinessTest extends TestCase
         $this->assertStringContainsString('Before deployment, select PHP 8.4 for Golden Eye Academy in Hostinger.', $guide);
         $this->assertStringContainsString('Confirm web and Composer commands use PHP 8.4 during deployment.', $guide);
         $this->assertStringContainsString('composer install --no-dev --optimize-autoloader --no-interaction', $guide);
-        $this->assertStringContainsString('php artisan migrate --force', $guide);
+        $this->assertStringContainsString('php artisan migrate', $guide);
+        $this->assertStringNotContainsString('php artisan migrate --force', $guide);
+        $this->assertContains('@php artisan migrate', json_decode(file_get_contents(base_path('composer.json')), true, flags: JSON_THROW_ON_ERROR)['scripts']['setup']);
         $this->assertStringContainsString('Do not run `db:seed`, `migrate:fresh`, `migrate:refresh`', $guide);
         $this->assertStringContainsString('SELECT LOWER(TRIM(email)) AS normalized_email', $guide);
         $this->assertStringContainsString('Back up `public/site/img/` in full', $guide);

@@ -104,7 +104,7 @@ php artisan migrate:status
 Apply only after the backup and duplicate gates pass:
 
 ```bash
-php artisan migrate --force
+php artisan migrate
 ```
 
 Do not run `db:seed`, `migrate:fresh`, `migrate:refresh`, `db:wipe`, or an unapproved content-normalization command in production. The only approved release-data command is `course-faq:apply-deployment-data`, and it must follow the dry-run/apply/second-dry-run sequence in section 10.
@@ -227,7 +227,7 @@ Run commands from the application directory under the account's verified PHP 8.4
 10. Confirm `public/build/manifest.json`, every referenced asset, and the approved hashes. Do not run dependency updates or an unreviewed host build.
 11. Configure the environment contract in section 6 without printing secrets, then run `php artisan optimize:clear`.
 12. Run `php artisan app:production-readiness --skip-dependency-audits` before migration. Database/data warnings expected only because release migrations or approved mappings are pending must be reviewed; every other critical check must pass.
-13. Review `php artisan migrate:status`, reconcile it with the approved release, then run `php artisan migrate --force` once.
+13. Review `php artisan migrate:status`, reconcile it with the approved release, then run `php artisan migrate` once. Do not use `--force` or `migrate:fresh` for manual release or persistent development migrations. Unchanged test-framework fresh/force lifecycles are permitted only in newly created disposable test databases under the recorded validation authorization.
 14. Run `php artisan course-faq:apply-deployment-data` in default dry-run mode.
 15. Review resolved courses/FAQs, metadata differences, additions, exclusions, and unexpected assignments. Stop on ambiguity, German A1 creation, Free Course metadata change, or unrelated content change.
 16. Run `php artisan course-faq:apply-deployment-data --apply` only after the dry-run is approved.
