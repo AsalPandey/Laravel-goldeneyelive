@@ -2,15 +2,17 @@
 
 namespace App\Support;
 
+use Illuminate\Queue\Console\WorkCommand;
 use Illuminate\Support\ProcessUtils;
 use RuntimeException;
+use Symfony\Component\Console\Input\ArgvInput;
 
 class QueueConsumptionCoverage
 {
     /** @return array{status: string, detail: string, store: ?array{database: string, table: string, queue: string}} */
     public function classify(string $connection): array
     {
-        if ($connection === '' || str_starts_with($connection, '-') || preg_match('/[\x00-\x1F\x7F]/', $connection)) {
+        if (! $connection || str_starts_with($connection, '-') || preg_match('/[\x00-\x1F\x7F]/', $connection)) {
             return ['status' => 'unsupported', 'detail' => 'Connection name cannot be represented safely as a worker argument.', 'store' => null];
         }
         $stores = [];
@@ -26,7 +28,28 @@ class QueueConsumptionCoverage
             }
         }
 
-        return ['status' => 'proven', 'detail' => "Null/default dispatch coverage: {$store['database']}.{$store['table']}, queue {$store['queue']}; all leaves share this configured store. Explicit queue/connection overrides require separate consumers. Store availability and running persistent workers are not certified.", 'store' => $store];
+        $selection = $this->resolveWorkerQueue($connection, $store['queue']);
+        if (! $selection['supported']) {
+            return ['status' => 'unsupported', 'detail' => $selection['detail'], 'store' => null];
+        }
+
+        return ['status' => 'proven', 'detail' => "Null/default dispatch coverage: {$store['database']}.{$store['table']}, queue {$store['queue']}; all leaves share this configured store. {$selection['detail']} Explicit queue/connection overrides require separate consumers. Store availability and running persistent workers are not certified.", 'store' => $store];
+    }
+
+    /** @return array{configured: mixed, argument: string, parsed: mixed, effective: mixed, supported: bool, detail: string} */
+    public function resolveWorkerQueue(string $connection, string $queue): array
+    {
+        $input = new ArgvInput(['queue:work', '--queue='.$queue], app(WorkCommand::class)->getDefinition());
+        $parsed = $input->getOption('queue');
+        $configured = config("queue.connections.{$connection}.queue", 'default');
+        $effective = $parsed ?: $configured;
+        $supported = is_string($effective) && $effective === $queue;
+        $detail = 'Dispatch/CLI queue '.json_encode($queue).'; Symfony parsed '.json_encode($parsed).'; configured outer queue '.json_encode($configured).'; effective Laravel worker queue '.json_encode($effective).'.';
+        if (! $supported) {
+            $detail .= ' Configured dispatch queue cannot be faithfully represented by this Laravel worker invocation.';
+        }
+
+        return ['configured' => $configured, 'argument' => $queue, 'parsed' => $parsed, 'effective' => $effective, 'supported' => $supported, 'detail' => $detail];
     }
 
     public function command(string $connection): string
@@ -57,8 +80,8 @@ class QueueConsumptionCoverage
     private function resolve(string $connection, array $ancestors, array &$stores, array &$problems): void
     {
         $configuration = config('queue.connections')[$connection] ?? null;
-        if (in_array($connection, $ancestors, true) || ! is_array($configuration)) {
-            $problems[] = "{$connection}: cyclic or missing queue connection";
+        if (! $connection || in_array($connection, $ancestors, true) || ! is_array($configuration)) {
+            $problems[] = "{$connection}: falsey, cyclic or missing queue connection";
 
             return;
         }
@@ -87,7 +110,7 @@ class QueueConsumptionCoverage
         $database = $configuration['connection'] ?? config('database.default');
         $table = $configuration['table'] ?? null;
         $queue = $configuration['queue'] ?? null;
-        if (! is_string($database) || $database === '' || ! is_array(config('database.connections')[$database] ?? null)
+        if (! is_string($database) || ! $database || ! is_array(config('database.connections')[$database] ?? null)
             || ! is_string($table) || $table === '' || ! is_string($queue) || $queue === ''
             || str_contains($queue, ',') || preg_match('/[\x00-\x1F\x7F]/', $queue)) {
             $problems[] = "{$connection}: missing or ambiguous database/table/queue selection; DatabaseConnector requires explicit table and queue keys";
