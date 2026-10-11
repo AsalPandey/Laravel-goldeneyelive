@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\ApprovedCourseFaqDeploymentData;
+use App\Support\QueueConsumptionCoverage;
 use App\Support\QueueWorkerSafety;
 use App\Support\Recaptcha;
 use Illuminate\Console\Attributes\Description;
@@ -158,19 +159,34 @@ class ProductionReadiness extends Command
 
         $driver = (string) config('queue.default');
         $strategy = (string) config('queue.worker_strategy');
-        $supported = $synchronous || ($qualified && in_array($strategy, ['cron', 'persistent'], true));
-        $this->record($supported ? 'PASS' : (app()->isProduction() ? 'FAIL' : 'WARN'), 'Queue processing', $synchronous ? 'synchronous dispatch' : "{$driver}; worker strategy ".($strategy ?: 'missing'));
+        $coverageService = app(QueueConsumptionCoverage::class);
+        $coverage = $coverageService->classify($driver);
+        $covered = $coverage['status'] === 'proven';
+        $this->record($synchronous || $covered ? 'PASS' : 'FAIL', 'Queue consumption coverage', $synchronous ? 'synchronous dispatch' : $coverage['status'].'; '.$coverage['detail']);
+        $scheduled = $qualified && $covered && $strategy === 'cron' && collect(app(Schedule::class)->events())
+            ->contains(fn ($event): bool => str_contains((string) $event->command, 'queue:work')
+                && $event->filtersPass(app())
+                && str_ends_with((string) $event->command, $coverageService->command($driver)));
+        $supported = $synchronous || ($qualified && $covered && $strategy === 'cron' && $scheduled);
 
-        $pending = $this->tableCount((string) config("queue.connections.{$driver}.table", 'jobs'));
+        $pending = null;
+        if ($covered) {
+            try {
+                $store = $coverage['store'];
+                $pending = DB::connection($store['database'])->table($store['table'])->where('queue', $store['queue'])->count();
+            } catch (Throwable) {
+                $pending = null;
+            }
+        }
+        $supported = $supported && ($synchronous || $pending !== null);
+        $this->record($supported ? 'PASS' : 'FAIL', 'Queue processing', $synchronous ? 'synchronous dispatch' : "{$driver}; worker strategy ".($strategy ?: 'missing').'; '.$coverage['detail'].($pending === null ? ' Selected queue store is unavailable or unproven.' : '').($strategy === 'persistent' ? ' Persistent worker selection is external and unverified.' : ''));
         $failed = $this->tableCount((string) config('queue.failed.table', 'failed_jobs'));
-        $pendingStatus = $synchronous ? 'PASS' : ($pending === null ? (app()->isProduction() ? 'FAIL' : 'WARN') : 'PASS');
-        $this->record($pendingStatus, 'Pending jobs', $synchronous ? 'not applicable to sync processing' : ($pending === null ? 'queue table unavailable' : (string) $pending));
+        $pendingStatus = $synchronous ? 'PASS' : ($pending === null ? 'WARN' : 'PASS');
+        $this->record($pendingStatus, 'Pending jobs', $synchronous ? 'not applicable to sync processing' : ($pending === null ? 'informational only; selected store unavailable or coverage unsupported; no generalized fallback count' : $pending.' in the proven store/queue; informational only, not a processing certificate'));
         $failedStatus = $failed === null ? (app()->isProduction() ? 'FAIL' : 'WARN') : ($failed === 0 ? 'PASS' : 'WARN');
         $this->record($failedStatus, 'Failed jobs', $failed === null ? 'failed-job table unavailable' : (string) $failed);
 
-        $scheduled = collect(app(Schedule::class)->events())
-            ->contains(fn ($event): bool => str_contains((string) $event->command, 'queue:work'));
-        $schedulerReady = $synchronous || ($qualified && ($strategy === 'persistent' || ($strategy === 'cron' && $scheduled)));
+        $schedulerReady = $supported;
         $this->record($schedulerReady ? 'PASS' : 'FAIL', 'Scheduler readiness', ! $schedulerReady ? 'no qualified active queue processing strategy' : ($strategy === 'cron' && ! $synchronous ? 'cron-safe queue drain scheduled; deployment cron must run schedule:run' : 'no cron queue drain required for the selected mode'));
 
         $mailer = (string) config('mail.default');

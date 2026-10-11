@@ -1,6 +1,8 @@
 <?php
 
+use App\Support\QueueConsumptionCoverage;
 use App\Support\QueueWorkerSafety;
+use Illuminate\Console\Application;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -9,9 +11,16 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('queue:work --stop-when-empty --tries=3 --timeout=60')
+$coverage = app(QueueConsumptionCoverage::class);
+$connection = (string) config('queue.default');
+$planned = $coverage->classify($connection);
+$workerCommand = $planned['status'] === 'proven'
+    ? $coverage->command($connection)
+    : 'queue:work --stop-when-empty --tries=3 --timeout=60';
+
+$queueEvent = Schedule::command($workerCommand)
     ->everyMinute()
-    ->when(function (): bool {
+    ->when(function () use (&$queueEvent, &$workerCommand, &$planned): bool {
         if (config('queue.worker_strategy') !== 'cron') {
             return false;
         }
@@ -24,10 +33,16 @@ Schedule::command('queue:work --stop-when-empty --tries=3 --timeout=60')
         }
 
         $safety->assertCanWork((string) config('queue.default'), 60);
+        $coverage = app(QueueConsumptionCoverage::class);
+        $workerCommand = $coverage->command((string) config('queue.default'));
+        $planned = $coverage->classify((string) config('queue.default'));
+        $queueEvent->command = Application::formatCommandString($workerCommand);
 
         return true;
     })
-    ->before(fn () => app(QueueWorkerSafety::class)->assertCanWork((string) config('queue.default'), 60))
+    ->before(function () use (&$workerCommand, &$planned): void {
+        app(QueueConsumptionCoverage::class)->assertScheduled($workerCommand, $planned);
+    })
     ->withoutOverlapping(10);
 
 Schedule::command('queue:prune-failed --hours=720')->daily();
