@@ -12,7 +12,7 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 $coverage = app(QueueConsumptionCoverage::class);
-$connection = (string) config('queue.default');
+$connection = config('queue.default');
 $planned = $coverage->classify($connection);
 $workerCommand = $planned['status'] === 'proven'
     ? $coverage->command($connection)
@@ -26,16 +26,16 @@ $queueEvent = Schedule::command($workerCommand)
         }
 
         $safety = app(QueueWorkerSafety::class);
-        $qualification = $safety->classify((string) config('queue.default'), 60);
+        $qualification = $safety->classify(config('queue.default'), 60);
 
         if ($qualification['status'] === 'synchronous') {
             return false;
         }
 
-        $safety->assertCanWork((string) config('queue.default'), 60);
+        $safety->assertCanWork(config('queue.default'), 60);
         $coverage = app(QueueConsumptionCoverage::class);
-        $workerCommand = $coverage->command((string) config('queue.default'));
-        $planned = $coverage->classify((string) config('queue.default'));
+        $workerCommand = $coverage->command(config('queue.default'));
+        $planned = $coverage->classify(config('queue.default'));
         $queueEvent->command = Application::formatCommandString($workerCommand);
 
         return true;

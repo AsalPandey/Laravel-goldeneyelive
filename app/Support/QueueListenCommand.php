@@ -9,7 +9,7 @@ class QueueListenCommand extends ListenCommand
     public function handle(): int
     {
         app(QueueWorkerSafety::class)->assertCanWork(
-            (string) ($this->argument('connection') ?: config('queue.default')),
+            $this->argument('connection'),
             (int) $this->option('timeout'),
             true,
         );

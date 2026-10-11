@@ -9,7 +9,7 @@ class QueueWorkCommand extends WorkCommand
     public function handle(): int
     {
         app(QueueWorkerSafety::class)->assertCanWork(
-            (string) ($this->argument('connection') ?: config('queue.default')),
+            $this->argument('connection'),
             (int) $this->option('timeout'),
             (bool) $this->option('once'),
         );

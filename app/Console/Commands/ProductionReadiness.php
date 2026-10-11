@@ -152,21 +152,22 @@ class ProductionReadiness extends Command
 
     private function deliveryChecks(): void
     {
-        $qualification = app(QueueWorkerSafety::class)->classify((string) config('queue.default'), 60);
+        $qualification = app(QueueWorkerSafety::class)->classify(config('queue.default'), 60);
         $qualified = $qualification['status'] === 'qualified';
         $synchronous = $qualification['status'] === 'synchronous';
         $this->record($qualified ? 'PASS' : ($synchronous ? 'WARN' : 'FAIL'), 'Queue timeout capability', $qualification['status'].'; '.$qualification['detail']);
 
-        $driver = (string) config('queue.default');
+        $connection = config('queue.default');
+        $driver = is_string($connection) ? $connection : json_encode($connection);
         $strategy = (string) config('queue.worker_strategy');
         $coverageService = app(QueueConsumptionCoverage::class);
-        $coverage = $coverageService->classify($driver);
+        $coverage = $coverageService->classify($connection);
         $covered = $coverage['status'] === 'proven';
         $this->record($synchronous || $covered ? 'PASS' : 'FAIL', 'Queue consumption coverage', $synchronous ? 'synchronous dispatch' : $coverage['status'].'; '.$coverage['detail']);
         $scheduled = $qualified && $covered && $strategy === 'cron' && collect(app(Schedule::class)->events())
             ->contains(fn ($event): bool => str_contains((string) $event->command, 'queue:work')
                 && $event->filtersPass(app())
-                && str_ends_with((string) $event->command, $coverageService->command($driver)));
+                && str_ends_with((string) $event->command, $coverageService->command($connection)));
         $supported = $synchronous || ($qualified && $covered && $strategy === 'cron' && $scheduled);
 
         $pending = null;

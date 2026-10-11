@@ -12,7 +12,7 @@ class QueueWorkerSafety
             && function_exists('pcntl_alarm');
     }
 
-    public function assertCanWork(string $connection, int $timeout, bool $once = false): void
+    public function assertCanWork(mixed $connection, int $timeout, bool $once = false): void
     {
         $qualification = $this->classify($connection, $timeout, $once);
 
@@ -22,8 +22,13 @@ class QueueWorkerSafety
     }
 
     /** @return array{status: string, transports: list<string>, detail: string} */
-    public function classify(string $connection, int $timeout, bool $once = false): array
+    public function classify(mixed $connection, int $timeout, bool $once = false): array
     {
+        $reference = app(QueueConnectionResolution::class)->resolve($connection);
+        if (! $reference['supported']) {
+            return ['status' => 'unsupported', 'transports' => [], 'detail' => 'Worker refused: '.$reference['detail']];
+        }
+        $connection = $reference['manager'];
         $transports = [];
         $problems = [];
         $this->resolve($connection, [], $transports, $problems);
@@ -89,14 +94,14 @@ class QueueWorkerSafety
             return;
         }
 
-        $configuration = config('queue.connections')[$connection] ?? null;
-
-        if (! is_array($configuration) || ! is_string($configuration['driver'] ?? null)) {
-            $problems[] = "{$connection}: missing or malformed queue connection";
+        $reference = app(QueueConnectionResolution::class)->resolve($connection, false);
+        if (! $reference['supported']) {
+            $problems[] = "{$connection}: ".$reference['detail'];
 
             return;
         }
 
+        $configuration = $reference['configuration'];
         $driver = $configuration['driver'];
 
         if ($driver === 'failover') {

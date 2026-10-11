@@ -10,11 +10,13 @@ use Symfony\Component\Console\Input\ArgvInput;
 class QueueConsumptionCoverage
 {
     /** @return array{status: string, detail: string, store: ?array{database: string, table: string, queue: string}} */
-    public function classify(string $connection): array
+    public function classify(mixed $connection): array
     {
-        if (! $connection || str_starts_with($connection, '-') || preg_match('/[\x00-\x1F\x7F]/', $connection)) {
-            return ['status' => 'unsupported', 'detail' => 'Connection name cannot be represented safely as a worker argument.', 'store' => null];
+        $reference = app(QueueConnectionResolution::class)->resolve($connection);
+        if (! $reference['supported']) {
+            return ['status' => 'unsupported', 'detail' => $reference['detail'], 'store' => null];
         }
+        $connection = $reference['command'];
         $stores = [];
         $problems = [];
         $this->resolve($connection, [], $stores, $problems);
@@ -52,22 +54,24 @@ class QueueConsumptionCoverage
         return ['configured' => $configured, 'argument' => $queue, 'parsed' => $parsed, 'effective' => $effective, 'supported' => $supported, 'detail' => $detail];
     }
 
-    public function command(string $connection): string
+    public function command(mixed $connection): string
     {
         $coverage = $this->classify($connection);
         if ($coverage['status'] !== 'proven') {
             throw new RuntimeException('Cron worker refused: '.$coverage['detail']);
         }
 
-        return 'queue:work '.ProcessUtils::escapeArgument($connection).' --queue='.ProcessUtils::escapeArgument($coverage['store']['queue']).' --stop-when-empty --tries=3 --timeout=60';
+        $selected = app(QueueConnectionResolution::class)->resolve($connection)['command'];
+
+        return 'queue:work '.ProcessUtils::escapeArgument($selected).' --queue='.ProcessUtils::escapeArgument($coverage['store']['queue']).' --stop-when-empty --tries=3 --timeout=60';
     }
 
     /** @param array{status: string, detail: string, store: ?array{database: string, table: string, queue: string}} $planned */
     public function assertScheduled(string $command, array $planned): void
     {
-        app(QueueWorkerSafety::class)->assertCanWork((string) config('queue.default'), 60);
-        $current = $this->classify((string) config('queue.default'));
-        if ($command !== $this->command((string) config('queue.default')) || $current !== $planned) {
+        app(QueueWorkerSafety::class)->assertCanWork(config('queue.default'), 60);
+        $current = $this->classify(config('queue.default'));
+        if ($command !== $this->command(config('queue.default')) || $current !== $planned) {
             throw new RuntimeException('Cron worker refused: consumption selection changed after schedule registration.');
         }
     }
@@ -79,8 +83,14 @@ class QueueConsumptionCoverage
      */
     private function resolve(string $connection, array $ancestors, array &$stores, array &$problems): void
     {
-        $configuration = config('queue.connections')[$connection] ?? null;
-        if (! $connection || in_array($connection, $ancestors, true) || ! is_array($configuration)) {
+        $reference = app(QueueConnectionResolution::class)->resolve($connection, false);
+        if (! $reference['supported']) {
+            $problems[] = "{$connection}: ".$reference['detail'];
+
+            return;
+        }
+        $configuration = $reference['configuration'];
+        if (in_array($connection, $ancestors, true)) {
             $problems[] = "{$connection}: falsey, cyclic or missing queue connection";
 
             return;
@@ -110,7 +120,7 @@ class QueueConsumptionCoverage
         $database = $configuration['connection'] ?? config('database.default');
         $table = $configuration['table'] ?? null;
         $queue = $configuration['queue'] ?? null;
-        if (! is_string($database) || ! $database || ! is_array(config('database.connections')[$database] ?? null)
+        if (! is_string($database) || ! $database || str_contains($database, '.') || ! is_array(config("database.connections.{$database}"))
             || ! is_string($table) || $table === '' || ! is_string($queue) || $queue === ''
             || str_contains($queue, ',') || preg_match('/[\x00-\x1F\x7F]/', $queue)) {
             $problems[] = "{$connection}: missing or ambiguous database/table/queue selection; DatabaseConnector requires explicit table and queue keys";
