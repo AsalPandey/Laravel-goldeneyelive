@@ -12,11 +12,18 @@ Artisan::command('inspire', function () {
 Schedule::command('queue:work --stop-when-empty --tries=3 --timeout=60')
     ->everyMinute()
     ->when(function (): bool {
-        if (config('queue.default') !== 'database' || config('queue.worker_strategy') !== 'cron') {
+        if (config('queue.worker_strategy') !== 'cron') {
             return false;
         }
 
-        app(QueueWorkerSafety::class)->assertCanWork((string) config('queue.default'), 60);
+        $safety = app(QueueWorkerSafety::class);
+        $qualification = $safety->classify((string) config('queue.default'), 60);
+
+        if ($qualification['status'] === 'synchronous') {
+            return false;
+        }
+
+        $safety->assertCanWork((string) config('queue.default'), 60);
 
         return true;
     })

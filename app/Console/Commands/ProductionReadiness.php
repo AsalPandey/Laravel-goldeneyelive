@@ -151,31 +151,27 @@ class ProductionReadiness extends Command
 
     private function deliveryChecks(): void
     {
-        try {
-            app(QueueWorkerSafety::class)->assertCanWork((string) config('queue.default'), 60);
-            $this->record('PASS', 'Queue timeout capability', 'selected connection satisfies the worker timeout capability contract; job-specific timeouts must remain below retry_after');
-        } catch (\RuntimeException $exception) {
-            $this->record('FAIL', 'Queue timeout capability', $exception->getMessage());
-        }
+        $qualification = app(QueueWorkerSafety::class)->classify((string) config('queue.default'), 60);
+        $qualified = $qualification['status'] === 'qualified';
+        $synchronous = $qualification['status'] === 'synchronous';
+        $this->record($qualified ? 'PASS' : ($synchronous ? 'WARN' : 'FAIL'), 'Queue timeout capability', $qualification['status'].'; '.$qualification['detail']);
 
         $driver = (string) config('queue.default');
         $strategy = (string) config('queue.worker_strategy');
-        $supported = $driver === 'sync' || in_array($strategy, ['cron', 'persistent'], true);
-        $this->record($supported ? 'PASS' : (app()->isProduction() ? 'FAIL' : 'WARN'), 'Queue processing', $driver === 'sync' ? 'sync fallback' : "{$driver}; worker strategy ".($strategy ?: 'missing'));
+        $supported = $synchronous || ($qualified && in_array($strategy, ['cron', 'persistent'], true));
+        $this->record($supported ? 'PASS' : (app()->isProduction() ? 'FAIL' : 'WARN'), 'Queue processing', $synchronous ? 'synchronous dispatch' : "{$driver}; worker strategy ".($strategy ?: 'missing'));
 
         $pending = $this->tableCount((string) config("queue.connections.{$driver}.table", 'jobs'));
         $failed = $this->tableCount((string) config('queue.failed.table', 'failed_jobs'));
-        $pendingStatus = $driver === 'sync' ? 'PASS' : ($pending === null ? (app()->isProduction() ? 'FAIL' : 'WARN') : 'PASS');
-        $this->record($pendingStatus, 'Pending jobs', $driver === 'sync' ? 'not applicable to sync processing' : ($pending === null ? 'queue table unavailable' : (string) $pending));
+        $pendingStatus = $synchronous ? 'PASS' : ($pending === null ? (app()->isProduction() ? 'FAIL' : 'WARN') : 'PASS');
+        $this->record($pendingStatus, 'Pending jobs', $synchronous ? 'not applicable to sync processing' : ($pending === null ? 'queue table unavailable' : (string) $pending));
         $failedStatus = $failed === null ? (app()->isProduction() ? 'FAIL' : 'WARN') : ($failed === 0 ? 'PASS' : 'WARN');
         $this->record($failedStatus, 'Failed jobs', $failed === null ? 'failed-job table unavailable' : (string) $failed);
 
         $scheduled = collect(app(Schedule::class)->events())
             ->contains(fn ($event): bool => str_contains((string) $event->command, 'queue:work'));
-        $schedulerReady = $driver === 'sync'
-            || $strategy === 'persistent'
-            || ($strategy === 'cron' && $scheduled);
-        $this->record($schedulerReady ? 'PASS' : 'FAIL', 'Scheduler readiness', $strategy === 'cron' && $scheduled ? 'cron-safe queue drain scheduled; deployment cron must run schedule:run' : ($driver === 'sync' || $strategy === 'persistent' ? 'no cron queue drain required for the selected mode' : 'no active queue processing strategy'));
+        $schedulerReady = $synchronous || ($qualified && ($strategy === 'persistent' || ($strategy === 'cron' && $scheduled)));
+        $this->record($schedulerReady ? 'PASS' : 'FAIL', 'Scheduler readiness', ! $schedulerReady ? 'no qualified active queue processing strategy' : ($strategy === 'cron' && ! $synchronous ? 'cron-safe queue drain scheduled; deployment cron must run schedule:run' : 'no cron queue drain required for the selected mode'));
 
         $mailer = (string) config('mail.default');
         $from = (string) config('mail.from.address');
