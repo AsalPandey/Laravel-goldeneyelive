@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Support\QueueListenCommand;
+use App\Support\QueueWorkCommand;
 use App\Support\UploadTransactionMySqlConnection;
 use App\Support\UploadTransactionMySqlConnector;
 use App\Support\UploadTransactionSafety;
@@ -11,6 +13,8 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\TransactionCommitting;
+use Illuminate\Queue\Console\ListenCommand;
+use Illuminate\Queue\Console\WorkCommand;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +30,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->extend(WorkCommand::class, fn (): QueueWorkCommand => new QueueWorkCommand($this->app['queue.worker'], $this->app['cache.store']));
+        $this->app->extend(ListenCommand::class, fn (): QueueListenCommand => new QueueListenCommand($this->app['queue.listener']));
         $this->app->bind('db.connector.sqlite', UploadTransactionSqliteConnector::class);
         Connection::resolverFor('sqlite', static fn (PDO|Closure $pdo, string $database, string $prefix, array $config): UploadTransactionSqliteConnection => new UploadTransactionSqliteConnection($pdo, $database, $prefix, $config));
         $this->app->bind('db.connector.mysql', UploadTransactionMySqlConnector::class);

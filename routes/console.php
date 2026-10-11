@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\QueueWorkerSafety;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -10,8 +11,16 @@ Artisan::command('inspire', function () {
 
 Schedule::command('queue:work --stop-when-empty --tries=3 --timeout=60')
     ->everyMinute()
-    ->when(fn (): bool => config('queue.default') === 'database'
-        && config('queue.worker_strategy') === 'cron')
+    ->when(function (): bool {
+        if (config('queue.default') !== 'database' || config('queue.worker_strategy') !== 'cron') {
+            return false;
+        }
+
+        app(QueueWorkerSafety::class)->assertCanWork((string) config('queue.default'), 60);
+
+        return true;
+    })
+    ->before(fn () => app(QueueWorkerSafety::class)->assertCanWork((string) config('queue.default'), 60))
     ->withoutOverlapping(10);
 
 Schedule::command('queue:prune-failed --hours=720')->daily();

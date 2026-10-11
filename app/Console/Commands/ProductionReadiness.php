@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\ApprovedCourseFaqDeploymentData;
+use App\Support\QueueWorkerSafety;
 use App\Support\Recaptcha;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -150,6 +151,13 @@ class ProductionReadiness extends Command
 
     private function deliveryChecks(): void
     {
+        try {
+            app(QueueWorkerSafety::class)->assertCanWork((string) config('queue.default'), 60);
+            $this->record('PASS', 'Queue timeout capability', 'selected connection satisfies the worker timeout capability contract; job-specific timeouts must remain below retry_after');
+        } catch (\RuntimeException $exception) {
+            $this->record('FAIL', 'Queue timeout capability', $exception->getMessage());
+        }
+
         $driver = (string) config('queue.default');
         $strategy = (string) config('queue.worker_strategy');
         $supported = $driver === 'sync' || in_array($strategy, ['cron', 'persistent'], true);
