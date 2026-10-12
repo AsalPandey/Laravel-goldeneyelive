@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\ApprovedCourseFaqDeploymentData;
 use App\Support\QueueConsumptionCoverage;
+use App\Support\QueueDeliveryEvidence;
 use App\Support\QueueWorkerSafety;
 use App\Support\Recaptcha;
 use Illuminate\Console\Attributes\Description;
@@ -152,23 +153,24 @@ class ProductionReadiness extends Command
 
     private function deliveryChecks(): void
     {
+        $this->recordQueueDelivery($this->collectQueueDeliveryEvidence());
+        $this->mailDeliveryCheck();
+    }
+
+    private function collectQueueDeliveryEvidence(): QueueDeliveryEvidence
+    {
         $qualification = app(QueueWorkerSafety::class)->classify(config('queue.default'), 60);
         $qualified = $qualification['status'] === 'qualified';
-        $synchronous = $qualification['status'] === 'synchronous';
-        $this->record($qualified ? 'PASS' : ($synchronous ? 'WARN' : 'FAIL'), 'Queue timeout capability', $qualification['status'].'; '.$qualification['detail']);
 
         $connection = config('queue.default');
-        $driver = is_string($connection) ? $connection : json_encode($connection);
         $strategy = (string) config('queue.worker_strategy');
         $coverageService = app(QueueConsumptionCoverage::class);
         $coverage = $coverageService->classify($connection);
         $covered = $coverage['status'] === 'proven';
-        $this->record($synchronous || $covered ? 'PASS' : 'FAIL', 'Queue consumption coverage', $synchronous ? 'synchronous dispatch' : $coverage['status'].'; '.$coverage['detail']);
         $scheduled = $qualified && $covered && $strategy === 'cron' && collect(app(Schedule::class)->events())
             ->contains(fn ($event): bool => str_contains((string) $event->command, 'queue:work')
                 && $event->filtersPass(app())
                 && str_ends_with((string) $event->command, $coverageService->command($connection)));
-        $supported = $synchronous || ($qualified && $covered && $strategy === 'cron' && $scheduled);
 
         $pending = null;
         if ($covered) {
@@ -179,9 +181,27 @@ class ProductionReadiness extends Command
                 $pending = null;
             }
         }
-        $supported = $supported && ($synchronous || $pending !== null);
+
+        return new QueueDeliveryEvidence($qualification, $connection, $strategy, $coverage, $scheduled, $pending, $this->tableCount((string) config('queue.failed.table', 'failed_jobs')));
+    }
+
+    private function recordQueueDelivery(QueueDeliveryEvidence $evidence): void
+    {
+        $qualification = $evidence->qualification;
+        $qualified = $qualification['status'] === 'qualified';
+        $synchronous = $qualification['status'] === 'synchronous';
+        $coverage = $evidence->coverage;
+        $covered = $coverage['status'] === 'proven';
+        $connection = $evidence->connection;
+        $driver = is_string($connection) ? $connection : json_encode($connection);
+        $strategy = $evidence->strategy;
+        $pending = $evidence->pending;
+        $failed = $evidence->failed;
+        $supported = ($synchronous || ($qualified && $covered && $strategy === 'cron' && $evidence->scheduled)) && ($synchronous || $pending !== null);
+
+        $this->record($qualified ? 'PASS' : ($synchronous ? 'WARN' : 'FAIL'), 'Queue timeout capability', $qualification['status'].'; '.$qualification['detail']);
+        $this->record($synchronous || $covered ? 'PASS' : 'FAIL', 'Queue consumption coverage', $synchronous ? 'synchronous dispatch' : $coverage['status'].'; '.$coverage['detail']);
         $this->record($supported ? 'PASS' : 'FAIL', 'Queue processing', $synchronous ? 'synchronous dispatch' : "{$driver}; worker strategy ".($strategy ?: 'missing').'; '.$coverage['detail'].($pending === null ? ' Selected queue store is unavailable or unproven.' : '').($strategy === 'persistent' ? ' Persistent worker selection is external and unverified.' : ''));
-        $failed = $this->tableCount((string) config('queue.failed.table', 'failed_jobs'));
         $pendingStatus = $synchronous ? 'PASS' : ($pending === null ? 'WARN' : 'PASS');
         $this->record($pendingStatus, 'Pending jobs', $synchronous ? 'not applicable to sync processing' : ($pending === null ? 'informational only; selected store unavailable or coverage unsupported; no generalized fallback count' : $pending.' in the proven store/queue; informational only, not a processing certificate'));
         $failedStatus = $failed === null ? (app()->isProduction() ? 'FAIL' : 'WARN') : ($failed === 0 ? 'PASS' : 'WARN');
@@ -189,7 +209,10 @@ class ProductionReadiness extends Command
 
         $schedulerReady = $supported;
         $this->record($schedulerReady ? 'PASS' : 'FAIL', 'Scheduler readiness', ! $schedulerReady ? 'no qualified active queue processing strategy' : ($strategy === 'cron' && ! $synchronous ? 'cron-safe queue drain scheduled; deployment cron must run schedule:run' : 'no cron queue drain required for the selected mode'));
+    }
 
+    private function mailDeliveryCheck(): void
+    {
         $mailer = (string) config('mail.default');
         $from = (string) config('mail.from.address');
         $mailerConfiguration = (array) config("mail.mailers.{$mailer}", []);
