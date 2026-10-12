@@ -19,7 +19,26 @@ class QueueConsumptionCoverage
         $connection = $reference['command'];
         $stores = [];
         $problems = [];
-        $this->resolve($connection, [], $stores, $problems);
+        foreach (app(QueueTopology::class)->walk($connection, resolveCyclicReferences: true) as $node) {
+            $name = $node['connection'];
+            switch ($node['kind']) {
+                case 'unresolved':
+                    $problems[] = "{$name}: ".$node['reference']['detail'];
+                    break;
+                case 'cycle':
+                    $problems[] = "{$name}: falsey, cyclic or missing queue connection";
+                    break;
+                case 'malformed_children':
+                    $problems[] = "{$name}: malformed failover children";
+                    break;
+                case 'malformed_child':
+                    $problems[] = "{$name}: malformed failover child";
+                    break;
+                case 'leaf':
+                    $this->collectStore($name, $node['reference']['configuration'], $stores, $problems);
+                    break;
+            }
+        }
         if ($problems !== [] || $stores === []) {
             return ['status' => 'unsupported', 'detail' => implode('; ', $problems), 'store' => null];
         }
@@ -77,41 +96,12 @@ class QueueConsumptionCoverage
     }
 
     /**
-     * @param  list<string>  $ancestors
+     * @param  array<string, mixed>  $configuration
      * @param  list<array{database: string, table: string, queue: string}>  $stores
      * @param  list<string>  $problems
      */
-    private function resolve(string $connection, array $ancestors, array &$stores, array &$problems): void
+    private function collectStore(string $connection, array $configuration, array &$stores, array &$problems): void
     {
-        $reference = app(QueueConnectionResolution::class)->resolve($connection, false);
-        if (! $reference['supported']) {
-            $problems[] = "{$connection}: ".$reference['detail'];
-
-            return;
-        }
-        $configuration = $reference['configuration'];
-        if (in_array($connection, $ancestors, true)) {
-            $problems[] = "{$connection}: falsey, cyclic or missing queue connection";
-
-            return;
-        }
-        if (($configuration['driver'] ?? null) === 'failover') {
-            $children = $configuration['connections'] ?? null;
-            if (! is_array($children) || ! array_is_list($children) || $children === []) {
-                $problems[] = "{$connection}: malformed failover children";
-
-                return;
-            }
-            foreach ($children as $child) {
-                if (! is_string($child) || $child === '') {
-                    $problems[] = "{$connection}: malformed failover child";
-                } else {
-                    $this->resolve($child, [...$ancestors, $connection], $stores, $problems);
-                }
-            }
-
-            return;
-        }
         if (($configuration['driver'] ?? null) !== 'database') {
             $problems[] = "{$connection}: cron consumption requires database leaves";
 

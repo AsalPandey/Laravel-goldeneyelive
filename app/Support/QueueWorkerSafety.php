@@ -31,7 +31,31 @@ class QueueWorkerSafety
         $connection = $reference['manager'];
         $transports = [];
         $problems = [];
-        $this->resolve($connection, [], $transports, $problems);
+        foreach (app(QueueTopology::class)->walk($connection) as $node) {
+            $name = $node['connection'];
+            switch ($node['kind']) {
+                case 'cycle':
+                    $problems[] = 'cyclic failover reference: '.implode(' -> ', [...$node['ancestors'], $name]);
+                    break;
+                case 'unresolved':
+                    $problems[] = "{$name}: ".$node['reference']['detail'];
+                    break;
+                case 'malformed_children':
+                    $problems[] = "{$name}: failover requires a nonempty ordered list of connection names";
+                    break;
+                case 'malformed_child':
+                    $problems[] = "{$name}: malformed failover child name";
+                    break;
+                case 'leaf':
+                    $configuration = $node['reference']['configuration'];
+                    $driver = $configuration['driver'];
+                    $transports[] = ['connection' => $name, 'driver' => $driver, 'retry_after' => $configuration['retry_after'] ?? null];
+                    if (! in_array($driver, ['database', 'sync'], true)) {
+                        $problems[] = "{$name}: unsupported transport {$driver}; native worker timeout safety has not been qualified";
+                    }
+                    break;
+            }
+        }
         $databaseTransports = array_filter($transports, fn (array $transport): bool => $transport['driver'] === 'database');
         $syncTransports = array_filter($transports, fn (array $transport): bool => $transport['driver'] === 'sync');
         $status = 'qualified';
@@ -79,57 +103,5 @@ class QueueWorkerSafety
         }
 
         return ['status' => 'qualified', 'transports' => $effectiveTransports, 'detail' => $prefix.'All configured transports satisfy the native daemon worker timeout contract; job-specific timeouts must also remain below retry_after.'];
-    }
-
-    /**
-     * @param  list<string>  $ancestors
-     * @param  list<array{connection: string, driver: string, retry_after: mixed}>  $transports
-     * @param  list<string>  $problems
-     */
-    private function resolve(string $connection, array $ancestors, array &$transports, array &$problems): void
-    {
-        if (in_array($connection, $ancestors, true)) {
-            $problems[] = 'cyclic failover reference: '.implode(' -> ', [...$ancestors, $connection]);
-
-            return;
-        }
-
-        $reference = app(QueueConnectionResolution::class)->resolve($connection, false);
-        if (! $reference['supported']) {
-            $problems[] = "{$connection}: ".$reference['detail'];
-
-            return;
-        }
-
-        $configuration = $reference['configuration'];
-        $driver = $configuration['driver'];
-
-        if ($driver === 'failover') {
-            $children = $configuration['connections'] ?? null;
-
-            if (! is_array($children) || ! array_is_list($children) || $children === []) {
-                $problems[] = "{$connection}: failover requires a nonempty ordered list of connection names";
-
-                return;
-            }
-
-            foreach ($children as $child) {
-                if (! is_string($child) || $child === '') {
-                    $problems[] = "{$connection}: malformed failover child name";
-
-                    continue;
-                }
-
-                $this->resolve($child, [...$ancestors, $connection], $transports, $problems);
-            }
-
-            return;
-        }
-
-        $transports[] = ['connection' => $connection, 'driver' => $driver, 'retry_after' => $configuration['retry_after'] ?? null];
-
-        if (! in_array($driver, ['database', 'sync'], true)) {
-            $problems[] = "{$connection}: unsupported transport {$driver}; native worker timeout safety has not been qualified";
-        }
     }
 }
