@@ -2,10 +2,10 @@
 
 namespace App\Http\Requests\Admin;
 
-use App\Http\Controllers\Admin\BrandingController;
 use App\Models\SiteSetting;
 use App\Rules\ApprovedMapEmbedUrl;
 use App\Rules\PublicMediaPath;
+use App\Support\BrandingFieldCatalogue;
 use App\Support\CmsPublicContent;
 use App\Support\PublicCtaContract;
 use Illuminate\Foundation\Http\FormRequest;
@@ -140,7 +140,7 @@ class BrandingRequest extends FormRequest
             $rules[$imageKey] = ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,svg,webp', "max:{$imageLimit}"];
         }
 
-        foreach (BrandingController::REMOVABLE_IMAGE_KEYS as $imageKey) {
+        foreach (BrandingFieldCatalogue::REMOVABLE_IMAGE_KEYS as $imageKey) {
             $rules['remove_'.$imageKey] = ['nullable', 'boolean'];
             $rules[$imageKey.'_path'] = [
                 'exclude_if:remove_'.$imageKey.',1',
@@ -156,13 +156,13 @@ class BrandingRequest extends FormRequest
         $isAdmin = $this->user()?->hasRole('Admin') ?? false;
 
         if (! $isAdmin) {
-            foreach (BrandingController::SENSITIVE_KEYS as $key) {
+            foreach (BrandingFieldCatalogue::SENSITIVE_KEYS as $key) {
                 unset($rules[$key]);
             }
         }
 
-        foreach (array_merge(BrandingController::TEXT_KEYS, CmsPublicContent::textKeys()) as $key) {
-            if (! $isAdmin && in_array($key, BrandingController::SENSITIVE_KEYS, true)) {
+        foreach (array_merge(BrandingFieldCatalogue::TEXT_KEYS, CmsPublicContent::textKeys()) as $key) {
+            if (! $isAdmin && in_array($key, BrandingFieldCatalogue::SENSITIVE_KEYS, true)) {
                 continue;
             }
 
