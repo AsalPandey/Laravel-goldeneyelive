@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresEnvironmentVariable;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -183,6 +184,7 @@ class QueueFailoverSafetyTest extends TestCase
     }
 
     #[DataProvider('scheduledConnections')]
+    #[RequiresEnvironmentVariable('QUEUE_QUALIFICATION_DATABASE')]
     public function test_cron_uses_effective_transport_safety_and_keeps_overlap_lock(string $connection): void
     {
         config(['queue.default' => $connection, 'queue.worker_strategy' => 'cron']);

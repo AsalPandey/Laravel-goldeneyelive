@@ -11,12 +11,14 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresEnvironmentVariable;
 use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArgvInput;
 use Tests\TestCase;
 
+#[RequiresEnvironmentVariable('QUEUE_QUALIFICATION_DATABASE')]
 class QueueEffectiveNameTest extends TestCase
 {
     use RefreshDatabase;

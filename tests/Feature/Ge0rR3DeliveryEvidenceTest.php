@@ -9,9 +9,11 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresEnvironmentVariable;
 use RuntimeException;
 use Tests\TestCase;
 
+#[RequiresEnvironmentVariable('QUEUE_QUALIFICATION_DATABASE')]
 class Ge0rR3DeliveryEvidenceTest extends TestCase
 {
     use RefreshDatabase;

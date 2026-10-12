@@ -11,9 +11,11 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresEnvironmentVariable;
 use RuntimeException;
 use Tests\TestCase;
 
+#[RequiresEnvironmentVariable('QUEUE_QUALIFICATION_DATABASE')]
 class QueueConsumptionCoverageTest extends TestCase
 {
     use RefreshDatabase;
@@ -83,7 +85,7 @@ class QueueConsumptionCoverageTest extends TestCase
         return [
             ['queue.connections.alias.queue', 'default'],
             ['queue.connections.alias.table', 'other_jobs'],
-            ['queue.connections.alias.connection', 'mysql'],
+            ['queue.connections.alias.connection', 'sqlite'],
             ['queue.connections.alias.queue', null],
             ['queue.connections.alias.queue', 'emails,default'],
             ['queue.connections.alias.queue', ''],

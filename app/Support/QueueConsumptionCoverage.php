@@ -3,9 +3,12 @@
 namespace App\Support;
 
 use Illuminate\Queue\Console\WorkCommand;
+use Illuminate\Support\ConfigurationUrlParser;
 use Illuminate\Support\ProcessUtils;
+use PDO;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArgvInput;
+use Throwable;
 
 class QueueConsumptionCoverage
 {
@@ -122,6 +125,44 @@ class QueueConsumptionCoverage
 
             return;
         }
+        if (! $this->qualifyDatabaseEngine($connection, $database, $problems)) {
+            return;
+        }
         $stores[] = ['database' => $database, 'table' => $table, 'queue' => $queue];
+    }
+
+    /** @param list<string> $problems */
+    private function qualifyDatabaseEngine(string $connection, string $database, array &$problems): bool
+    {
+        try {
+            $configuration = (new ConfigurationUrlParser)->parseConfiguration(config("database.connections.{$database}"));
+            $driver = $configuration['driver'] ?? null;
+            if (! in_array($driver, ['mysql', 'mariadb'], true)) {
+                $problems[] = "{$connection}: selected database {$database} engine ".json_encode($driver).' is not qualified for concurrent persistent consumption; this application qualifies MySQL/MariaDB only.';
+
+                return false;
+            }
+
+            $resolved = app('db')->connection($database);
+            $queueManager = app('queue');
+            if ($resolved->getConfig() !== ($configuration + ['prefix' => '', 'name' => $database])
+                || $resolved->getDriverName() !== $driver
+                || ($queueManager->connected($connection) && $queueManager->connection($connection)->getDatabase() !== $resolved)) {
+                $problems[] = "{$connection}: resolved queue/database engine differs from the selected store; restart and requalify.";
+
+                return false;
+            }
+            if ($resolved->getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+                $problems[] = "{$connection}: physical database driver is not qualified for concurrent persistent consumption; this application qualifies MySQL/MariaDB only.";
+
+                return false;
+            }
+        } catch (Throwable) {
+            $problems[] = "{$connection}: selected database engine could not be positively proven for concurrent persistent consumption.";
+
+            return false;
+        }
+
+        return true;
     }
 }

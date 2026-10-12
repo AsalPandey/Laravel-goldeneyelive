@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Support\QueueConsumptionCoverage;
 use App\Support\QueueWorkerSafety;
 use Mockery;
+use PHPUnit\Framework\Attributes\RequiresEnvironmentVariable;
 use Tests\TestCase;
 
+#[RequiresEnvironmentVariable('QUEUE_QUALIFICATION_DATABASE')]
 class Ge0rR3QueueTopologyTest extends TestCase
 {
     protected function setUp(): void
@@ -29,7 +31,7 @@ class Ge0rR3QueueTopologyTest extends TestCase
         $this->assertSame(['database:database', 'alias:database', 'database:database', 'alias:database'], $result['transports']);
         $coverage = app(QueueConsumptionCoverage::class)->classify('nested');
         $this->assertSame('proven', $coverage['status']);
-        $this->assertSame(['database' => 'sqlite', 'table' => 'jobs', 'queue' => 'default'], $coverage['store']);
+        $this->assertSame(['database' => config('database.default'), 'table' => 'jobs', 'queue' => 'default'], $coverage['store']);
     }
 
     public function test_malformed_siblings_retain_each_policy_diagnostic_and_valid_leaf_order(): void

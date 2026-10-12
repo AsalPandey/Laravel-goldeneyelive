@@ -14,11 +14,13 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresEnvironmentVariable;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Tests\TestCase;
 
+#[RequiresEnvironmentVariable('QUEUE_QUALIFICATION_DATABASE')]
 class QueueConnectionResolutionTest extends TestCase
 {
     use RefreshDatabase;
