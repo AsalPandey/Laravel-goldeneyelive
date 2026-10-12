@@ -8,6 +8,7 @@ use App\Models\Course;
 use App\Models\SiteSetting;
 use App\Support\CanonicalUrl;
 use App\Support\CmsPublicContent;
+use App\Support\PublicCacheDependencies;
 use App\Support\PublicSiteCache;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
@@ -16,7 +17,7 @@ class SitemapController extends Controller
 {
     public function index(): Response
     {
-        $cacheKey = 'sitemap_xml_'.hash('xxh128', CanonicalUrl::baseUrl());
+        $cacheKey = PublicCacheDependencies::sitemapKey();
         $renderSitemap = function (): string {
             $courses = Course::publiclyVisible()->select('slug', 'updated_at')->get();
             $posts = BlogPost::publiclyVisible()->select('slug', 'updated_at')->get();

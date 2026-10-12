@@ -93,9 +93,8 @@ final class PublicSiteCache
      */
     public static function clearBlogCaches(): void
     {
-        cache()->forget('homepage_data');
-        cache()->forget('homepage_data_v2');
-        cache()->forget('sitemap_xml');
-        cache()->forget('sitemap_xml_'.hash('xxh128', CanonicalUrl::baseUrl()));
+        foreach (PublicCacheDependencies::blog() as $key) {
+            cache()->forget($key);
+        }
     }
 }

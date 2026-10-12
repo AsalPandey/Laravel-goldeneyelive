@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SEORequest;
 use App\Models\SiteSetting;
+use App\Support\PublicCacheDependencies;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use RealRashid\SweetAlert\Facades\Alert;
@@ -55,9 +56,8 @@ class SEOController extends Controller
         }
 
         // Clear cache
-        cache()->forget('site_settings');
-        foreach (self::SEO_KEYS as $key) {
-            cache()->forget("setting_{$key}");
+        foreach (PublicCacheDependencies::settings(self::SEO_KEYS) as $key) {
+            cache()->forget($key);
         }
         $this->clearSiteCache();
 

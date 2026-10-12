@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Notice;
 use App\Models\ServicePillar;
 use App\Models\SiteSetting;
+use App\Support\PublicCacheDependencies;
 use App\Support\PublicCtaContract;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -59,14 +60,7 @@ class NormalizePublicSettings extends Command
     /**
      * @var array<int, string>
      */
-    private const CacheKeys = [
-        'homepage_data',
-        'homepage_data_v2',
-        'site_active_notice',
-        'site_settings',
-        'site_shared_data',
-        'service_pillars',
-    ];
+    private const CacheKeys = PublicCacheDependencies::PublicSettings;
 
     /**
      * Execute the console command.
@@ -313,7 +307,7 @@ class NormalizePublicSettings extends Command
     private function clearAffectedCaches(array $settingKeys): void
     {
         foreach (array_unique($settingKeys) as $settingKey) {
-            Cache::forget("setting_{$settingKey}");
+            Cache::forget(PublicCacheDependencies::settingKey($settingKey));
         }
 
         foreach (self::CacheKeys as $cacheKey) {

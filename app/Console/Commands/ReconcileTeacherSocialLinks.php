@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Teacher;
+use App\Support\PublicCacheDependencies;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -56,7 +57,7 @@ class ReconcileTeacherSocialLinks extends Command
                 ->update(['linkedin_url' => null]);
         });
 
-        Cache::forget('about_teachers');
+        Cache::forget(PublicCacheDependencies::AboutTeachers);
         $this->info(($facebookMatches + $linkedinMatches).' exact institutional Teacher social value(s) cleared.');
 
         return self::SUCCESS;

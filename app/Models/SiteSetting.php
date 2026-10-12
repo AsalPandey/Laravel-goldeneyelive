@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PublicCacheDependencies;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -45,7 +46,7 @@ class SiteSetting extends Model
 
     public static function getValue(string $key, mixed $default = null): mixed
     {
-        $cacheKey = "setting_{$key}";
+        $cacheKey = PublicCacheDependencies::settingKey($key);
         $cachedValue = cache()->get($cacheKey);
 
         if (is_scalar($cachedValue)) {

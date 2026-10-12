@@ -11,6 +11,7 @@ use App\Models\ServicePillar;
 use App\Models\SiteSetting;
 use App\Models\Teacher;
 use App\Models\Testimonial;
+use App\Support\PublicCacheDependencies;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -367,18 +368,10 @@ class NormalizeBrandCopy extends Command
     private function clearAffectedCaches(): void
     {
         foreach (self::SiteSettingKeys as $settingKey) {
-            Cache::forget("setting_{$settingKey}");
+            Cache::forget(PublicCacheDependencies::settingKey($settingKey));
         }
 
-        foreach ([
-            'homepage_data',
-            'homepage_data_v2',
-            'site_settings',
-            'site_shared_data',
-            'site_active_notice',
-            'service_pillars',
-            'sitemap_xml',
-        ] as $cacheKey) {
+        foreach (PublicCacheDependencies::BrandCopy as $cacheKey) {
             Cache::forget($cacheKey);
         }
     }

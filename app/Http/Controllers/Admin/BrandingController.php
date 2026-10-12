@@ -15,6 +15,7 @@ use App\Models\Teacher;
 use App\Models\Testimonial;
 use App\Support\BrandingFieldCatalogue;
 use App\Support\CmsPublicContent;
+use App\Support\PublicCacheDependencies;
 use App\Traits\InteractsWithAssets;
 use Illuminate\Database\Connection;
 use Illuminate\Http\JsonResponse;
@@ -234,11 +235,8 @@ class BrandingController extends Controller
         });
 
         // Cache clear for site settings, asset vault, and homepage
-        cache()->forget('site_settings');
-
-        // Clear granular 'setting_{key}' caches for all whitelisted keys
-        foreach (array_merge($textKeys, $imageKeys) as $key) {
-            cache()->forget("setting_{$key}");
+        foreach (PublicCacheDependencies::settings(array_merge($textKeys, $imageKeys)) as $key) {
+            cache()->forget($key);
         }
         cache()->forget(SiteSetting::IMAGE_SIZE_LIMIT_CACHE_KEY);
 
@@ -357,7 +355,7 @@ class BrandingController extends Controller
             }
         }
 
-        cache()->forget('site_used_assets');
+        cache()->forget(PublicCacheDependencies::UsedAssets);
         Alert::success('Purge Complete', "Successfully removed {$purgedCount} unused assets from the server.");
 
         return back();

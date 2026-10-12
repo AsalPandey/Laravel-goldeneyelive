@@ -9,6 +9,7 @@ use App\Models\ServicePillar;
 use App\Models\SiteSetting;
 use App\Support\GoldenEyeArticleBaseline;
 use App\Support\GoldenEyeContentBaseline;
+use App\Support\PublicCacheDependencies;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -469,10 +470,10 @@ class PublishGoldenEyeContentBaseline extends Command
     private function clearAffectedCaches(): void
     {
         foreach (array_keys(GoldenEyeContentBaseline::siteSettings()) as $key) {
-            Cache::forget("setting_{$key}");
+            Cache::forget(PublicCacheDependencies::settingKey($key));
         }
 
-        foreach (['homepage_data', 'homepage_data_v2', 'site_settings', 'site_shared_data', 'service_pillars', 'sitemap_xml'] as $key) {
+        foreach (PublicCacheDependencies::ContentBaseline as $key) {
             Cache::forget($key);
         }
     }

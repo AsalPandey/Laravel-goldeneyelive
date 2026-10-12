@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\SiteSetting;
+use App\Support\PublicCacheDependencies;
 use App\Traits\InteractsWithAssets;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -62,7 +63,7 @@ class MediaController extends Controller
 
         $this->uploadAsset($request->file('image'));
 
-        cache()->forget('site_used_assets');
+        cache()->forget(PublicCacheDependencies::UsedAssets);
 
         return back()->with('success', 'The image is now available in the media library.');
     }
