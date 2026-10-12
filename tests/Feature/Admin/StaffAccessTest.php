@@ -87,6 +87,16 @@ class StaffAccessTest extends TestCase
         $faq = FAQ::latest('id')->firstOrFail();
         $this->put(route('admin.faq.update', $faq), [...$payload, 'answer' => 'Updated'])->assertRedirect();
         $this->assertSame('Updated', $faq->fresh()->answer);
+        $statusAction = route('admin.faq.toggle-status', $faq);
+        $html = $this->get(route('admin.faq.index'))->assertOk()
+            ->assertSee('window.openMediaVault', false)
+            ->getContent();
+        $this->assertSame(1, preg_match('/<form action="'.preg_quote($statusAction, '/').'" method="POST">(.*?)<\/form>/s', $html, $statusForm));
+        $this->assertStringContainsString('name="_token"', $statusForm[1]);
+        $this->assertStringContainsString('name="_method" value="PATCH"', $statusForm[1]);
+        $this->assertStringContainsString('type="submit"', $statusForm[1]);
+        $this->post($statusAction, ['_token' => csrf_token(), '_method' => 'PATCH'])->assertRedirect();
+        $this->assertSame('inactive', $faq->fresh()->status);
         $this->actingAs($this->staff)->get(route('admin.faq.index'))->assertOk()
             ->assertDontSee('action="'.route('admin.faq.toggle-status', $faq).'"', false)
             ->assertDontSee('href="'.route('admin.faq.edit', $faq).'"', false);

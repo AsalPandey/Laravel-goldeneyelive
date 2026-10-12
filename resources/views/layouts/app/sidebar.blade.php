@@ -289,16 +289,6 @@
                 closeMediaVault();
             };
 
-            // Quick Status Toggle Helper
-            window.toggleStatus = async function (id, model, element) {
-                const badge = element.querySelector('span');
-                const originalText = badge.innerText;
-                badge.innerText = 'WAIT...';
-                
-                try {
-                    // Logic for toggle status would go here - for now we use simple forms in the UI
-                } catch(e) {}
-            };
         </script>
         @endrole
     </body>
