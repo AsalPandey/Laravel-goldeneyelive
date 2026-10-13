@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Support\QueueListenCommand;
 use App\Support\QueueWorkCommand;
+use App\Support\ReleaseContainment;
 use App\Support\UploadTransactionMySqlConnection;
 use App\Support\UploadTransactionMySqlConnector;
 use App\Support\UploadTransactionSafety;
@@ -12,7 +13,9 @@ use App\Support\UploadTransactionSqliteConnector;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Connectors\MySqlConnector;
 use Illuminate\Database\Events\TransactionCommitting;
+use Illuminate\Database\MySqlConnection;
 use Illuminate\Queue\Console\ListenCommand;
 use Illuminate\Queue\Console\WorkCommand;
 use Illuminate\Support\Facades\Blade;
@@ -34,8 +37,13 @@ class AppServiceProvider extends ServiceProvider
         $this->app->extend(ListenCommand::class, fn (): QueueListenCommand => new QueueListenCommand($this->app['queue.listener']));
         $this->app->bind('db.connector.sqlite', UploadTransactionSqliteConnector::class);
         Connection::resolverFor('sqlite', static fn (PDO|Closure $pdo, string $database, string $prefix, array $config): UploadTransactionSqliteConnection => new UploadTransactionSqliteConnection($pdo, $database, $prefix, $config));
-        $this->app->bind('db.connector.mysql', UploadTransactionMySqlConnector::class);
-        Connection::resolverFor('mysql', static fn (PDO|Closure $pdo, string $database, string $prefix, array $config): UploadTransactionMySqlConnection => new UploadTransactionMySqlConnection($pdo, $database, $prefix, $config));
+        if ($this->app->make(ReleaseContainment::class)->enabled()) {
+            $this->app->bind('db.connector.mysql', MySqlConnector::class);
+            Connection::resolverFor('mysql', static fn (PDO|Closure $pdo, string $database, string $prefix, array $config): MySqlConnection => new MySqlConnection($pdo, $database, $prefix, $config));
+        } else {
+            $this->app->bind('db.connector.mysql', UploadTransactionMySqlConnector::class);
+            Connection::resolverFor('mysql', static fn (PDO|Closure $pdo, string $database, string $prefix, array $config): UploadTransactionMySqlConnection => new UploadTransactionMySqlConnection($pdo, $database, $prefix, $config));
+        }
     }
 
     /**
@@ -44,9 +52,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
-        Event::listen(TransactionCommitting::class, function (TransactionCommitting $event): void {
-            app(UploadTransactionSafety::class)->committing($event->connection);
-        });
+        if (! $this->app->make(ReleaseContainment::class)->enabled()) {
+            Event::listen(TransactionCommitting::class, function (TransactionCommitting $event): void {
+                app(UploadTransactionSafety::class)->committing($event->connection);
+            });
+        }
 
         Blade::directive('sanitize', function ($expression) {
             return "<?php echo \\App\\Support\\CmsContentSanitizer::html($expression); ?>";

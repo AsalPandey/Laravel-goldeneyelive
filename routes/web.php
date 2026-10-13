@@ -93,7 +93,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
 
     // Admin/Staff Only Sub-routes
-    Route::middleware(['role:Admin|Staff', 'image.limit'])->group(function () {
+    Route::middleware(['role:Admin|Staff', 'release.containment', 'image.limit'])->group(function () {
         // CMS: Academy Management
         Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('courses/{course}/preview', [CoursesController::class, 'preview'])->name('courses.preview');

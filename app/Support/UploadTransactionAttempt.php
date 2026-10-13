@@ -101,6 +101,7 @@ final class UploadTransactionAttempt implements Dispatcher
 
     public function __construct(private readonly Connection $connection, private readonly UploadTransactionSafety $safety)
     {
+        app(ReleaseContainment::class)->assertAdvancedOperationsAvailable();
         $this->startingLevel = $connection->transactionLevel();
         $this->parent = $this->startingLevel > 0
             ? app('db.transactions')->getPendingTransactions()

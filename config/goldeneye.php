@@ -2,6 +2,8 @@
 
 return [
 
+    'release_containment' => env('GOLDENEYE_RELEASE_CONTAINMENT', true),
+
     'permanent_admin_emails' => [
         'asal.pandey@goldeneye.edu.np',
         'admin@goldeneye.edu.np',

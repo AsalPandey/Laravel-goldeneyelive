@@ -3,6 +3,7 @@
 namespace App\Traits;
 
 use App\Models\SlugRedirect;
+use App\Support\ReleaseContainment;
 use App\Support\UploadTransactionSafety;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\Log;
@@ -17,6 +18,7 @@ trait HasSlugRedirects
      */
     public function delete(): ?bool
     {
+        app(ReleaseContainment::class)->assertAdvancedOperationsAvailable();
         if (! $this->exists) {
             return parent::delete();
         }
@@ -92,6 +94,7 @@ trait HasSlugRedirects
     /** delete() already owns the atomic boundary; avoid an unsafe outer helper. */
     public function deleteOrFail(): bool
     {
+        app(ReleaseContainment::class)->assertAdvancedOperationsAvailable();
         if (! $this->exists) {
             return false;
         }

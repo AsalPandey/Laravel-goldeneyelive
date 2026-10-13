@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\CheckImageSize;
+use App\Http\Middleware\EnforceReleaseContainment;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,12 +20,14 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, RoleMiddleware::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnforceReleaseContainment::class);
 
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
             'image.limit' => CheckImageSize::class,
+            'release.containment' => EnforceReleaseContainment::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -10,6 +10,7 @@ use App\Models\Notice;
 use App\Models\SiteSetting;
 use App\Models\Teacher;
 use App\Models\Testimonial;
+use App\Support\ReleaseContainment;
 use App\Support\TracksUploadTransactionContinuity;
 use App\Support\UploadTransactionSafety;
 use Closure;
@@ -89,6 +90,7 @@ trait InteractsWithAssets
      */
     protected function uploadAsset($file, string $directory = 'site/img', ?string $oldPath = null, ?string $fieldName = null): string
     {
+        app(ReleaseContainment::class)->assertAdvancedOperationsAvailable();
         $owner = DB::connection();
         $path = public_path($directory);
 
@@ -155,6 +157,7 @@ trait InteractsWithAssets
      */
     protected function deleteAsset(?string $path, ?Connection $owner = null): bool
     {
+        app(ReleaseContainment::class)->assertAdvancedOperationsAvailable();
         $owner ??= DB::connection();
         $cleanPath = $this->normalizePublicAssetPath($path);
 
@@ -214,6 +217,7 @@ trait InteractsWithAssets
      */
     protected function compensateUploadedAssets(array $paths, ?Connection $owner = null): void
     {
+        app(ReleaseContainment::class)->assertAdvancedOperationsAvailable();
         foreach ($paths as $path) {
             if (! $path || ! isset($this->ownedUploads[$path])) {
                 continue;
@@ -241,6 +245,7 @@ trait InteractsWithAssets
      */
     protected function persistWithUploadedAssets(Closure $callback, array $paths, ?Connection $owner = null): mixed
     {
+        app(ReleaseContainment::class)->assertAdvancedOperationsAvailable();
         $started = false;
         $committing = false;
         $root = null;
@@ -397,6 +402,7 @@ trait InteractsWithAssets
     /** Capture native identity before deletion hooks can replace the database. */
     protected function destroyWithAsset(Model $model, ?string $path): void
     {
+        app(ReleaseContainment::class)->assertAdvancedOperationsAvailable();
         $owner = $model->getConnection();
         $pdo = $owner->getPdo();
         $level = $owner->transactionLevel();
@@ -430,6 +436,7 @@ trait InteractsWithAssets
     /** Reference checks must use the database whose durable mutation owns the deletion. */
     protected function afterAssetCommit(Connection $connection, Closure $callback): void
     {
+        app(ReleaseContainment::class)->assertAdvancedOperationsAvailable();
         app(UploadTransactionSafety::class)->bindCallbacksToConnection($connection);
         $pdo = $connection->getPdo();
         $generation = $pdo instanceof TracksUploadTransactionContinuity ? $pdo->nativeTransactionGeneration() : null;
