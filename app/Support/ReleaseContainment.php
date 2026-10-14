@@ -10,12 +10,21 @@ use App\Http\Controllers\Admin\MediaController;
 use App\Http\Controllers\Admin\NoticeController;
 use App\Http\Controllers\Admin\TeacherController;
 use App\Http\Controllers\Admin\TestimonialController;
+use App\Models\Course;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
 class ReleaseContainment
 {
     public const MESSAGE = 'This operation is temporarily unavailable while maintenance is in progress.';
+
+    /** @var list<string> */
+    private const COURSE_CONTENT_INPUTS = [
+        '_token', '_method', 'name', 'slug', 'category_id', 'price', 'duration',
+        'instructor', 'teacher_id', 'capacity', 'description', 'course_outline', 'fit_note',
+        'badge_text', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary',
+        'status', 'is_featured', 'display_order', 'faqs', 'faqs_present', 'photo', 'photo_path',
+    ];
 
     public function enabled(): bool
     {
@@ -32,6 +41,9 @@ class ReleaseContainment
             return false;
         }
         [$controller, $method] = explode('@', $action, 2);
+        if ($controller === CourseController::class && $method === 'update' && in_array($request->method(), ['PUT', 'PATCH'], true)) {
+            return $this->courseUpdateChangesMedia($request, $request->route('course'));
+        }
         if (in_array($controller, [CourseController::class, BlogController::class, CourseCategoryController::class, TeacherController::class, TestimonialController::class, NoticeController::class], true)) {
             $verbs = ['store' => ['POST'], 'update' => ['PUT', 'PATCH'], 'destroy' => ['DELETE']];
         } elseif ($controller === BrandingController::class) {
@@ -50,5 +62,32 @@ class ReleaseContainment
         if ($this->enabled()) {
             throw new ServiceUnavailableHttpException(null, self::MESSAGE);
         }
+    }
+
+    public function assertCourseContentUpdateAllowed(Request $request, int|string $id): void
+    {
+        if ($this->enabled() && $this->courseUpdateChangesMedia($request, $id)) {
+            $this->assertAdvancedOperationsAvailable();
+        }
+    }
+
+    /** Only audited inputs and the exact existing media reference may enter this path. */
+    private function courseUpdateChangesMedia(Request $request, mixed $id): bool
+    {
+        if ($request->allFiles() !== [] || array_diff(array_keys($request->input()), self::COURSE_CONTENT_INPUTS) !== []) {
+            return true;
+        }
+        if ($request->input('photo') !== null && $request->input('photo') !== '') {
+            return true;
+        }
+        if (! array_key_exists('photo_path', $request->input())) {
+            return false;
+        }
+        if (! is_int($id) && ! is_string($id)) {
+            return true;
+        }
+        $course = Course::query()->select(['id', 'photo'])->find($id);
+
+        return $course === null || $request->input('photo_path') !== $course->photo;
     }
 }

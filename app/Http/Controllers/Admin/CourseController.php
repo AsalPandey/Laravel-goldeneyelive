@@ -11,6 +11,7 @@ use App\Models\JoinNowQuery;
 use App\Models\Teacher;
 use App\Models\Testimonial;
 use App\Services\SlugRedirectService;
+use App\Support\ReleaseContainment;
 use App\Traits\InteractsWithAssets;
 use Illuminate\Cache\DatabaseStore;
 use Illuminate\Cache\Events\ForgettingKey;
@@ -139,6 +140,8 @@ class CourseController extends Controller
 
     public function update(CourseRequest $request, int|string $id): RedirectResponse
     {
+        $containment = app(ReleaseContainment::class);
+        $containment->assertCourseContentUpdateAllowed($request, $id);
         $owner = Course::findOrFail($id)->getConnection();
         $validated = $request->validated();
         $faqIds = $validated['faqs'] ?? [];
@@ -155,6 +158,38 @@ class CourseController extends Controller
         $validated['slug'] = Str::slug($validated['slug']);
         $validated['is_featured'] = $request->boolean('is_featured');
         $validated['display_order'] = $validated['display_order'] ?? 100;
+
+        if ($containment->enabled()) {
+            if (! $owner->getSchemaBuilder()->hasColumn('courses', 'fit_note') || ! $owner->getSchemaBuilder()->hasTable('slug_redirects')) {
+                $containment->assertAdvancedOperationsAvailable();
+            }
+            unset($validated['photo'], $validated['photo_path']);
+            $syncFaqs = $request->exists('faqs') || $request->boolean('faqs_present');
+            $owner->transaction(function (Connection $connection) use ($id, $validated, $faqIds, $syncFaqs): void {
+                $course = Course::on($connection->getName())->lockForUpdate()->findOrFail($id);
+                $oldCourseName = $course->name;
+                $oldSlug = $course->slug;
+                $course->update($validated);
+                if ($oldSlug !== $course->slug) {
+                    DB::usingConnection($connection->getName(), fn () => SlugRedirectService::recordSlugChange($course, $oldSlug, $course->slug));
+                }
+                if ($syncFaqs) {
+                    $course->faqs()->sync($faqIds);
+                }
+                JoinNowQuery::on($connection->getName())->where('course_id', $course->id)->update([
+                    'course' => $course->name,
+                    'course_slug' => $course->slug,
+                ]);
+                if ($oldCourseName !== $course->name) {
+                    Testimonial::on($connection->getName())->where('course_id', $course->id)->update(['course_name' => $course->name]);
+                }
+                $connection->afterCommit(fn () => $this->clearSiteCache());
+            });
+
+            Alert::success('Success', 'Course updated successfully.');
+
+            return redirect()->route('admin.courses.index');
+        }
 
         $photo = $this->handleAssetUpload($request, 'photo', 'site/img/courses');
         unset($validated['photo_path']);
