@@ -51,6 +51,9 @@ class PublicAsset
         if (! $path) {
             return null;
         }
+        if (self::isManagedPath($path)) {
+            return null;
+        }
 
         if (Str::startsWith($path, ['http://', 'https://', '//'])) {
             return $path;
@@ -59,6 +62,21 @@ class PublicAsset
         $path = parse_url($path, PHP_URL_PATH) ?: $path;
 
         return ltrim(str_replace('\\', '/', $path), '/');
+    }
+
+    public static function isManagedPath(string $path): bool
+    {
+        $decoded = html_entity_decode($path, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        for ($iteration = 0; $iteration < 4; $iteration++) {
+            $next = rawurldecode($decoded);
+            if ($next === $decoded) {
+                break;
+            }
+            $decoded = $next;
+        }
+        $normalized = str_replace('\\', '/', preg_replace('/[\x00-\x20\x7f]+/', '', $decoded));
+
+        return preg_match('~(?:\A|/)(?:cms-managed|cms-media)(?:/|\z)~i', $normalized) === 1;
     }
 
     protected static function exists(string $path): bool

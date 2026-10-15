@@ -11,6 +11,10 @@
         <div class="rounded-xl border border-neutral-200 bg-white p-8 shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
             <form action="{{ route('admin.courses.update', $course->id) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
                 @csrf
+                @if(config('goldeneye.phase_iv_courses') === true)
+                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                    <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::Scope }}">
+                @endif
                 @method('PUT')
                 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -119,14 +123,14 @@
                         <div class="space-y-3">
                             <div class="flex items-center gap-3">
                                 <img src="{{ asset($course->photo) }}" id="course_photo_preview" class="h-16 w-16 object-cover rounded shadow border">
-                                <span class="text-[10px] text-neutral-400 font-mono italic">{{ $course->photo }}</span>
+                                <span class="text-[10px] text-neutral-400 font-mono italic">{{ \App\Support\PublicAsset::isManagedPath($course->getRawOriginal('photo') ?? '') ? 'Uploaded course image' : $course->photo }}</span>
                             </div>
                             <div class="flex flex-col gap-2">
                                 <span class="text-[9px] font-bold text-neutral-400 uppercase">Option A: Upload</span>
                                 <input type="file" name="photo" class="block w-full text-xs">
                                 <span class="text-[9px] font-bold text-neutral-400 uppercase mt-1">Option B: Use Library Path</span>
                                 <div class="flex gap-2">
-                                <input type="text" name="photo_path" value="{{ old('photo_path', $course->photo) }}" placeholder="e.g. site/img/cat-1.jpg" class="flex-1 text-xs rounded border-neutral-300 dark:bg-neutral-800 h-8 px-2">
+                                <input type="text" name="photo_path" value="{{ old('photo_path', \App\Support\PublicAsset::isManagedPath($course->getRawOriginal('photo') ?? '') ? '' : $course->getRawOriginal('photo')) }}" placeholder="e.g. site/img/cat-1.jpg" class="flex-1 text-xs rounded border-neutral-300 dark:bg-neutral-800 h-8 px-2">
                                     <button type="button" onclick="openMediaVault('photo_path', 'course_photo_preview')" class="bg-brand-dark text-brand-gold text-[8px] font-black uppercase px-3 rounded-md hover:bg-brand-gold hover:text-brand-dark transition-all">Pick</button>
                                 </div>
                                 @error('photo_path') <p class="text-xs text-red-600">{{ $message }}</p> @enderror

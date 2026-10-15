@@ -157,7 +157,7 @@
                         <div class="col-lg-3 col-md-6">
                             <article class="premium-card course-card-clickable position-relative p-0 border border-zinc-100 shadow-sm rounded-xl overflow-hidden h-100 d-flex flex-column bg-white">
                                 <div class="aspect-[16/9] overflow-hidden bg-zinc-100">
-                                    <img class="img-fluid w-100 h-100 object-cover" loading="lazy" decoding="async" width="640" height="360" src="{{ \App\Support\PublicAsset::url($course->photo ?? null, 'site/img/cat-1.jpg') }}" alt="{{ $course->name }}" onerror="this.src='{{ asset('site/img/cat-1.jpg') }}'">
+                                    <img class="img-fluid w-100 h-100 object-cover" loading="lazy" decoding="async" width="640" height="360" src="{{ $course instanceof \App\Models\Course ? $course->photoUrl() : \App\Support\PublicAsset::url($course->photo, 'site/img/cat-1.jpg') }}" alt="{{ $course->name }}" onerror="this.src='{{ asset('site/img/cat-1.jpg') }}'">
                                 </div>
                                 <div class="p-4 flex-grow-1 d-flex flex-column">
                                     <h3 class="h6 fw-black text-brand-dark mb-2" style="line-height: 1.3;">{{ $course->name }}</h3>

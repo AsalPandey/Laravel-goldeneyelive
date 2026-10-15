@@ -50,7 +50,7 @@ class CoursesController extends Controller
         $featuredCourses = Course::publiclyVisible()
             ->salesOrdered()
             ->limit(3)
-            ->get();
+            ->get()->filter(static fn (Course $course): bool => $course->hasPresentation());
 
         $searchTokens = collect(preg_split('/[^\pL\pN+#]+/u', Str::lower($search)) ?: [])
             ->filter(fn (string $token): bool => mb_strlen($token) >= 2)
@@ -86,6 +86,7 @@ class CoursesController extends Controller
             ->salesOrdered()
             ->paginate(9)
             ->withQueryString();
+        $courses->setCollection($courses->getCollection()->filter(static fn (Course $course): bool => $course->hasPresentation()));
 
         return view('site.courses.course-all', compact('courses', 'categories', 'featuredCourses', 'search', 'categorySlug', 'activeCategoryName'));
     }
@@ -101,6 +102,8 @@ class CoursesController extends Controller
             ->first();
 
         if ($course) {
+            abort_unless($course->hasPresentation(), 404);
+
             return view('site.courses.course-detail', $this->courseDetailViewData($course));
         }
 
@@ -111,7 +114,7 @@ class CoursesController extends Controller
 
         $targetCourse = SlugRedirectService::resolveRedirect(Course::class, $slug);
 
-        if ($targetCourse instanceof Course && Course::publiclyVisible()->whereKey($targetCourse->id)->exists()) {
+        if ($targetCourse instanceof Course && Course::publiclyVisible()->whereKey($targetCourse->id)->exists() && $targetCourse->hasPresentation()) {
             $targetUrl = route('courses-detail', ['slug' => $targetCourse->slug]);
             $queryString = $request->getQueryString();
             $redirectUrl = $queryString ? $targetUrl.'?'.$queryString : $targetUrl;

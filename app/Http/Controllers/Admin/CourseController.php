@@ -10,7 +10,11 @@ use App\Models\FAQ;
 use App\Models\JoinNowQuery;
 use App\Models\Teacher;
 use App\Models\Testimonial;
+use App\Services\CourseCacheInvalidation;
+use App\Services\CourseMutation;
+use App\Services\ManagedCourseMedia;
 use App\Services\SlugRedirectService;
+use App\Support\CourseMutationRejected;
 use App\Support\ReleaseContainment;
 use App\Traits\InteractsWithAssets;
 use Illuminate\Cache\DatabaseStore;
@@ -27,6 +31,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use PDOException;
 use Predis\Connection\ConnectionException;
 use RealRashid\SweetAlert\Facades\Alert;
@@ -72,6 +77,9 @@ class CourseController extends Controller
 
     public function store(CourseRequest $request)
     {
+        if (config('goldeneye.phase_iv_courses') === true) {
+            return $this->saveNativeCourse($request);
+        }
         $validated = $request->validated();
         $validated['status'] ??= 'inactive';
         $faqIds = $validated['faqs'] ?? [];
@@ -140,6 +148,9 @@ class CourseController extends Controller
 
     public function update(CourseRequest $request, int|string $id): RedirectResponse
     {
+        if (config('goldeneye.phase_iv_courses') === true) {
+            return $this->saveNativeCourse($request, (int) $id);
+        }
         $containment = app(ReleaseContainment::class);
         $containment->assertCourseContentUpdateAllowed($request, $id);
         $owner = Course::findOrFail($id)->getConnection();
@@ -235,6 +246,12 @@ class CourseController extends Controller
      */
     public function toggleStatus($id)
     {
+        if (config('goldeneye.phase_iv_courses') === true) {
+            $pending = $this->nativeSimpleMutation((int) $id, [], toggle: 'status');
+            Alert::success('Success', 'Course publication updated.'.($pending ? ' The public cache refresh is pending.' : ''));
+
+            return back();
+        }
         $course = Course::findOrFail($id);
         $newStatus = $course->status === 'active' ? 'inactive' : 'active';
         $course->update(['status' => $newStatus]);
@@ -250,6 +267,12 @@ class CourseController extends Controller
      */
     public function toggleFeatured($id)
     {
+        if (config('goldeneye.phase_iv_courses') === true) {
+            $pending = $this->nativeSimpleMutation((int) $id, [], toggle: 'is_featured');
+            Alert::success('Success', 'Course featured status updated.'.($pending ? ' The public cache refresh is pending.' : ''));
+
+            return back();
+        }
         $course = Course::findOrFail($id);
         $course->update(['is_featured' => ! $course->is_featured]);
         $this->clearSiteCache();
@@ -262,6 +285,12 @@ class CourseController extends Controller
 
     public function destroy($id)
     {
+        if (config('goldeneye.phase_iv_courses') === true) {
+            $pending = $this->nativeSimpleMutation((int) $id, [], true);
+            Alert::success('Success', 'Course deleted. Unused media will be cleaned up later.'.($pending ? ' The public cache refresh is pending.' : ''));
+
+            return back();
+        }
         $course = Course::findOrFail($id);
         $path = $course->photo;
 
@@ -271,6 +300,70 @@ class CourseController extends Controller
         Alert::success('Success', 'Course permanently deleted.');
 
         return back();
+    }
+
+    private function saveNativeCourse(CourseRequest $request, ?int $id = null): RedirectResponse
+    {
+        $validated = $request->validated();
+        $receipt = $validated['mutation_id'];
+        $actor = 'user:'.$request->user()->getAuthIdentifier();
+        $faqs = ($id === null || $request->exists('faqs') || $request->boolean('faqs_present'))
+            ? array_map(intval(...), $validated['faqs'] ?? []) : null;
+        $asset = null;
+        try {
+            if ($request->hasFile('photo')) {
+                $media = app(ManagedCourseMedia::class);
+                $asset = $request->replayReceipt() !== null
+                    ? $media->replayImage($request->file('photo'), $receipt, $actor)
+                    : $media->stage($request->file('photo'), $receipt, $actor);
+            }
+        } catch (CourseMutationRejected $exception) {
+            throw ValidationException::withMessages([$exception->field => $exception->getMessage()]);
+        }
+        $legacyPath = $validated['photo_path'] ?? null;
+        unset($validated['mutation_id'], $validated['mutation_scope'], $validated['photo'], $validated['photo_path'], $validated['faqs']);
+        if ($asset === null && filled($legacyPath)) {
+            $validated['photo'] = $legacyPath;
+        }
+        $validated['is_featured'] = $request->boolean('is_featured');
+        $validated['display_order'] ??= 100;
+        try {
+            app(CourseMutation::class)->save($receipt, $actor, $id, $validated, $faqs, $asset);
+        } catch (CourseMutationRejected $exception) {
+            if ($exception->field === 'course') {
+                abort(404);
+            }
+            throw ValidationException::withMessages([$exception->field => $exception->getMessage()]);
+        }
+        $cache = app(CourseCacheInvalidation::class)->flush();
+        $message = $cache['pending'] ? 'Course saved. The public cache refresh is pending.' : 'Course saved successfully.';
+        Alert::success('Success', $message);
+
+        return redirect()->route('admin.courses.index')->with('status', $message);
+    }
+
+    /** @param array<string, string|int|bool|null> $attributes */
+    private function nativeSimpleMutation(int $id, array $attributes, bool $delete = false, ?string $toggle = null): bool
+    {
+        $validated = request()->validate(['mutation_id' => ['required', 'uuid'], 'mutation_scope' => ['required', 'in:'.CourseMutation::Scope]]);
+        $mutation = app(CourseMutation::class);
+        $actor = 'user:'.request()->user()->getAuthIdentifier();
+        try {
+            if ($delete) {
+                $mutation->delete($validated['mutation_id'], $actor, $id);
+            } elseif ($toggle !== null) {
+                $mutation->toggle($validated['mutation_id'], $actor, $id, $toggle);
+            } else {
+                $mutation->save($validated['mutation_id'], $actor, $id, $attributes, null);
+            }
+        } catch (CourseMutationRejected $exception) {
+            if ($exception->field === 'course') {
+                abort(404);
+            }
+            throw ValidationException::withMessages([$exception->field => $exception->getMessage()]);
+        }
+
+        return app(CourseCacheInvalidation::class)->flush()['pending'];
     }
 
     /**

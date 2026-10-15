@@ -125,7 +125,7 @@
                                     <span class="course-card-badge position-absolute top-0 start-0 bg-brand-gold text-brand-dark px-2.5 py-1 m-3 rounded-full text-[11px] font-black uppercase tracking-[0.2em] shadow-lg z-10">
                                         {{ $course->badge_text ?? 'Available' }}
                                     </span>
-                                    <img class="img-fluid w-100 h-100 object-cover" src="{{ \App\Support\PublicAsset::url($course->photo ?? null, 'site/img/cat-1.jpg') }}" alt="{{ $course->name }}" loading="lazy" decoding="async" width="640" height="360">
+                                    <img class="img-fluid w-100 h-100 object-cover" src="{{ $course->photoUrl() }}" alt="{{ $course->name }}" loading="lazy" decoding="async" width="640" height="360">
                                 </div>
                                 <div class="p-4 flex-grow-1 d-flex flex-column">
                                     <small class="text-brand-gold-accessible font-black uppercase tracking-[0.25em] mb-2" style="font-size: 11px;">{{ $course->courseCategory?->name ?? $course->category }}</small>

@@ -69,7 +69,7 @@ class BlogController extends Controller
             ->orderBy('courses.display_order')
             ->orderBy('courses.name')
             ->limit(3)
-            ->get();
+            ->get()->filter(static fn (Course $course): bool => $course->hasPresentation());
         $recentPosts = BlogPost::publiclyVisible()
             ->where('id', '!=', $post->id)
             ->latest('published_at')

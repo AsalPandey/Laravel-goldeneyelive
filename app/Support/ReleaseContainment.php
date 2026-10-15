@@ -41,6 +41,9 @@ class ReleaseContainment
             return false;
         }
         [$controller, $method] = explode('@', $action, 2);
+        if ($controller === CourseController::class && config('goldeneye.phase_iv_courses') === true) {
+            return false;
+        }
         if ($controller === CourseController::class && $method === 'update' && in_array($request->method(), ['PUT', 'PATCH'], true)) {
             return $this->courseUpdateChangesMedia($request, $request->route('course'));
         }
@@ -66,7 +69,7 @@ class ReleaseContainment
 
     public function assertCourseContentUpdateAllowed(Request $request, int|string $id): void
     {
-        if ($this->enabled() && $this->courseUpdateChangesMedia($request, $id)) {
+        if ($this->enabled() && config('goldeneye.phase_iv_courses') !== true && $this->courseUpdateChangesMedia($request, $id)) {
             $this->assertAdvancedOperationsAvailable();
         }
     }

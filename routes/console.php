@@ -46,3 +46,7 @@ $queueEvent = Schedule::command($workerCommand)
     ->withoutOverlapping(10);
 
 Schedule::command('queue:prune-failed --hours=720')->daily();
+
+Schedule::command('courses:recover --limit=25')->everyMinute()
+    ->when(static fn (): bool => config('goldeneye.phase_iv_courses') === true)
+    ->withoutOverlapping(10);

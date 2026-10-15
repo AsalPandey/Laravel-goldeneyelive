@@ -6,7 +6,7 @@
 @php
     $coursePageTitle = \App\Support\StructuredData::titleWithBrand($course->meta_title ?: $course->name);
     $courseMetaDescription = \App\Support\StructuredData::courseMetaDescription($course);
-    $courseHeroImage = \App\Support\PublicAsset::url($course->photo ?? null, 'site/img/cat-1.jpg');
+    $courseHeroImage = $course->photoUrl();
     $breadcrumbCategoryName = $course->courseCategory?->name ?? $course->category;
     $breadcrumbCategorySlug = $course->courseCategory?->slug ?? $course->category_slug;
     $courseBreadcrumbItems = [
@@ -24,7 +24,7 @@
 @section('page_title', $coursePageTitle)
 @section('og_title', $coursePageTitle)
 @section('meta_description', $courseMetaDescription)
-@section('og_image', \App\Support\PublicAsset::canonicalUrl($course->photo ?? null, 'site/img/cat-1.jpg'))
+@section('og_image', $course->photoUrl(true))
 @section('canonical_url', route('courses-detail', $course->slug))
 @section('meta_keywords', $course->meta_keywords ?? '')
 @section('aeo_summary', strip_tags($course->aeo_summary ?? ''))

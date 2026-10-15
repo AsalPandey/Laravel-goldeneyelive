@@ -39,6 +39,11 @@ class SiteController extends Controller
                 ->map(fn (array $item): object => json_decode(json_encode($item), false, 512, JSON_THROW_ON_ERROR)))
             ->all();
 
+        if (config('goldeneye.phase_iv_courses') === true) {
+            $viewData['courses'] = Course::publiclyVisible()->salesOrdered()->limit(6)->get()
+                ->filter(static fn (Course $course): bool => $course->hasPresentation());
+        }
+
         return view('site.index', $viewData);
     }
 
@@ -144,7 +149,7 @@ class SiteController extends Controller
             'catalogueCourses' => Course::publiclyVisible()
                 ->with('courseCategory')
                 ->salesOrdered()
-                ->get(),
+                ->get()->filter(static fn (Course $course): bool => $course->hasPresentation()),
         ]);
     }
 

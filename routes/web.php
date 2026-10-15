@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\SubmissionController;
 use App\Http\Controllers\Admin\TeacherController;
 use App\Http\Controllers\Admin\TestimonialController;
 use App\Http\Controllers\Auth\PasswordOtpController;
+use App\Http\Controllers\ManagedCourseMediaController;
 use App\Http\Controllers\Site\AnalyticsEventController;
 use App\Http\Controllers\Site\BlogController as PublicBlogController;
 use App\Http\Controllers\Site\ContactController;
@@ -33,6 +34,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 Route::get('/robots.txt', RobotsController::class);
+Route::get('/cms-media/{hold}/{asset}', ManagedCourseMediaController::class)
+    ->whereUuid(['hold', 'asset'])->name('courses.managed-media');
 Route::redirect('/catelogue', '/catalogue', 301)->name('catalogue.legacy');
 Route::redirect('/all-courses', '/courses-all', 301)->name('all-courses.redirect');
 Route::redirect('/privacy', '/privacy-policy', 301)->name('privacy-policy.legacy');

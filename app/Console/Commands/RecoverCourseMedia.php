@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\CourseCacheInvalidation;
+use App\Services\ManagedCourseMedia;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+
+#[Signature('courses:recover {--limit=25 : Maximum managed assets to inspect}')]
+#[Description('Retry committed Course cache work and safely collect unused managed Course images')]
+class RecoverCourseMedia extends Command
+{
+    /**
+     * Execute the console command.
+     */
+    public function handle(): int
+    {
+        if (config('goldeneye.phase_iv_courses') !== true) {
+            $this->error('The Phase IV Course implementation is not enabled.');
+
+            return self::FAILURE;
+        }
+        $cache = app(CourseCacheInvalidation::class);
+        $media = app(ManagedCourseMedia::class);
+        $cacheResult = $cache->flush();
+        $mediaResult = $media->collect((int) $this->option('limit'));
+        $this->line(json_encode(['cache' => $cacheResult, 'media' => $mediaResult], JSON_THROW_ON_ERROR));
+
+        return $cacheResult['pending'] || $mediaResult['failed'] ? self::FAILURE : self::SUCCESS;
+    }
+}

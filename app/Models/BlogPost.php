@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ManagedCourseRelations;
 use App\Traits\HasSlugRedirects;
 use App\Traits\HasUniqueSlug;
 use Carbon\Carbon;
@@ -55,6 +56,12 @@ class BlogPost extends Model
 
     public function courses(): BelongsToMany
     {
+        if (config('goldeneye.phase_iv_courses') === true) {
+            $related = new Course;
+
+            return new ManagedCourseRelations($related->newQuery(), $this, 'blog_course', 'blog_id', 'course_id', 'id', 'id', 'courses');
+        }
+
         return $this->belongsToMany(Course::class, 'blog_course', 'blog_id', 'course_id');
     }
 }

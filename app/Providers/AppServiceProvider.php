@@ -2,9 +2,11 @@
 
 namespace App\Providers;
 
+use App\Services\ManagedCourseMedia;
 use App\Support\QueueListenCommand;
 use App\Support\QueueWorkCommand;
 use App\Support\ReleaseContainment;
+use App\Support\SharedHostingConnectionProfile;
 use App\Support\UploadTransactionMySqlConnection;
 use App\Support\UploadTransactionMySqlConnector;
 use App\Support\UploadTransactionSafety;
@@ -33,6 +35,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->scoped(SharedHostingConnectionProfile::class, static fn ($app): SharedHostingConnectionProfile => SharedHostingConnectionProfile::fromConfiguration(
+            $app['config']->get('database.connections.'.$app['config']->get('database.default')),
+        ));
+        $this->app->scoped(ManagedCourseMedia::class, static fn ($app): ManagedCourseMedia => new ManagedCourseMedia(
+            $app->make(SharedHostingConnectionProfile::class), $app->storagePath('app/private/cms-managed'),
+        ));
         $this->app->extend(WorkCommand::class, fn (): QueueWorkCommand => new QueueWorkCommand($this->app['queue.worker'], $this->app['cache.store']));
         $this->app->extend(ListenCommand::class, fn (): QueueListenCommand => new QueueListenCommand($this->app['queue.listener']));
         $this->app->bind('db.connector.sqlite', UploadTransactionSqliteConnector::class);

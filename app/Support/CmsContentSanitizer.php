@@ -192,6 +192,9 @@ class CmsContentSanitizer
 
     private static function hasUnsafeUrl(string $value, string $attribute): bool
     {
+        if (PublicAsset::isManagedPath($value)) {
+            return true;
+        }
         $decoded = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $normalized = preg_replace('/[\x00-\x20\x7F]+/u', '', $decoded);
 

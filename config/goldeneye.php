@@ -4,6 +4,8 @@ return [
 
     'release_containment' => env('GOLDENEYE_RELEASE_CONTAINMENT', true),
 
+    'phase_iv_courses' => env('GOLDENEYE_PHASE_IV_COURSES', false),
+
     'permanent_admin_emails' => [
         'asal.pandey@goldeneye.edu.np',
         'admin@goldeneye.edu.np',

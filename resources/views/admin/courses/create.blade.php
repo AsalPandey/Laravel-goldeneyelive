@@ -8,6 +8,10 @@
         <div class="rounded-xl border border-neutral-200 bg-white p-8 shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
             <form action="{{ route('admin.courses.store') }}" method="POST" enctype="multipart/form-data" class="space-y-6">
                 @csrf
+                @if(config('goldeneye.phase_iv_courses') === true)
+                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                    <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::Scope }}">
+                @endif
             @role('Staff')
                 @unless(auth()->user()->hasRole('Admin'))
                     <p class="text-sm text-neutral-500">New content is saved as draft or inactive. An Admin can publish it.</p>

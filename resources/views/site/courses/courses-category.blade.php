@@ -72,7 +72,7 @@
                     <div class="col-lg-4 col-md-6 wow fadeInUp" data-wow-delay="0.1s">
                         <div class="premium-card course-card-clickable position-relative p-0 overflow-hidden h-full flex flex-col rounded-xl shadow-lg border border-zinc-100">
                             <div class="relative overflow-hidden h-52">
-                                <img class="w-full h-full object-cover" loading="lazy" src="{{ \App\Support\PublicAsset::url($course->photo ?? null, 'site/img/cat-1.jpg') }}" onerror="this.src='{{ asset('site/img/cat-1.jpg') }}'" alt="{{ $course->name }}">
+                                <img class="w-full h-full object-cover" loading="lazy" src="{{ $course->photoUrl() }}" onerror="this.src='{{ asset('site/img/cat-1.jpg') }}'" alt="{{ $course->name }}">
                                 <span class="position-absolute top-0 start-0 bg-brand-gold text-brand-dark px-2.5 py-1 m-3 rounded-full text-[11px] font-black uppercase tracking-widest shadow-lg">{{ $course->badge_text ?? 'Course' }}</span>
                             </div>
                             

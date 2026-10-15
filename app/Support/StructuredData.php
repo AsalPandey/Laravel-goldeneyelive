@@ -225,7 +225,7 @@ final class StructuredData
             'url' => CanonicalUrl::route('courses-detail', ['slug' => $course->slug]),
             'name' => $course->name,
             'description' => $description,
-            'image' => PublicAsset::canonicalUrl($course->photo ?? null, 'site/img/cat-1.jpg'),
+            'image' => $course->photoUrl(true),
             'provider' => [
                 '@id' => self::organizationId(),
             ],

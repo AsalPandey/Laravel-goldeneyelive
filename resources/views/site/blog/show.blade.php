@@ -88,7 +88,7 @@
                                 @foreach($relatedCourses as $relatedCourse)
                                     <div class="col-md-6">
                                         <article class="premium-card course-card-clickable position-relative h-100 overflow-hidden d-flex flex-column">
-                                            <img src="{{ \App\Support\PublicAsset::url($relatedCourse->photo ?? null, 'site/img/cat-1.jpg') }}" alt="{{ $relatedCourse->name }}" class="w-100 object-cover" loading="lazy" decoding="async" width="640" height="360" style="aspect-ratio: 16 / 9;">
+                                            <img src="{{ $relatedCourse->photoUrl() }}" alt="{{ $relatedCourse->name }}" class="w-100 object-cover" loading="lazy" decoding="async" width="640" height="360" style="aspect-ratio: 16 / 9;">
                                             <div class="p-4 d-flex flex-column flex-grow-1">
                                                 <small class="text-brand-gold font-black uppercase tracking-widest mb-2" style="font-size: 8px;">{{ $relatedCourse->courseCategory?->name ?? $relatedCourse->category }}</small>
                                                 <h3 class="h6 fw-black text-brand-dark mb-3">{{ $relatedCourse->name }}</h3>

@@ -1,0 +1,474 @@
+<?php
+
+namespace App\Services;
+
+use App\Support\CourseMutationRejected;
+use App\Support\NativeMutationBoundary;
+use App\Support\SharedHostingConnectionProfile;
+use Illuminate\Http\UploadedFile;
+use LogicException;
+use PDO;
+use PDOException;
+use RuntimeException;
+use Throwable;
+
+final class ManagedCourseMedia
+{
+    public ?string $lastSecondaryFailure = null;
+
+    public function __construct(private readonly SharedHostingConnectionProfile $profile, private readonly string $directory)
+    {
+        class_exists(CourseMutationRejected::class);
+    }
+
+    public function replayImage(UploadedFile $upload, string $mutationId, string $actor): string
+    {
+        $identity = self::identity('course-photo:'.$actor.':'.$mutationId);
+        $hash = hash_file('sha256', $upload->getRealPath());
+        $size = $upload->getSize();
+        $mime = $upload->getMimeType();
+        $connection = null;
+        $state = NativeMutationBoundary::enter();
+        try {
+            $connection = $this->profile->open();
+            $asset = self::row($connection, 'SELECT sha256,byte_size,mime_type FROM cms_media_assets WHERE id=?', [$identity]);
+            if ($asset === null || $asset['sha256'] !== $hash || (int) $asset['byte_size'] !== $size || $asset['mime_type'] !== $mime) {
+                throw new CourseMutationRejected('photo', 'This form was saved with a different image. Reload the form before changing it.');
+            }
+
+            return $identity;
+        } finally {
+            $connection = null;
+            NativeMutationBoundary::leave($state);
+        }
+    }
+
+    /** Prepare before beginning any caller transaction. Failed business SQL never removes these bytes. */
+    public function stage(UploadedFile $upload, string $mutationId, string $actor): string
+    {
+        if (NativeMutationBoundary::active()) {
+            throw new LogicException('Prepare uploads before enrolling the caller transaction.');
+        }
+        $mime = $upload->getMimeType();
+        $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif'][$mime] ?? null;
+        if ($extension === null || ! $upload->isValid() || $upload->getSize() <= 0) {
+            throw new CourseMutationRejected('photo', 'Choose a valid JPEG, PNG or GIF image.');
+        }
+        $identity = self::identity('course-photo:'.$actor.':'.$mutationId);
+        $key = self::identity(bin2hex(random_bytes(32))).'.'.$extension;
+        $hash = hash_file('sha256', $upload->getRealPath());
+        $size = $upload->getSize();
+        $this->prepareDirectory();
+        $lock = $this->lock($identity);
+        try {
+            $reservation = $this->assetChange('reserve', ['id' => $identity, 'key' => $key, 'hash' => $hash, 'size' => $size, 'mime' => $mime]);
+            $key = $reservation['object_key'];
+            $destination = $this->directory.'/'.$key;
+            if (is_link($destination)) {
+                throw new RuntimeException('Managed image storage contains an unexpected symbolic link.');
+            }
+            if (! is_file($destination)) {
+                $output = fopen($destination, 'x+b');
+                if ($output === false) {
+                    throw new RuntimeException('The Course image could not be prepared.');
+                }
+                $input = null;
+                try {
+                    $input = fopen($upload->getRealPath(), 'rb');
+                    if ($input === false || stream_copy_to_stream($input, $output) !== $size || ! fflush($output) || ! fsync($output)) {
+                        throw new RuntimeException('The Course image could not be sealed.');
+                    }
+                } finally {
+                    if (is_resource($input)) {
+                        fclose($input);
+                    }
+                    fclose($output);
+                }
+            }
+            if (filesize($destination) !== $size || hash_file('sha256', $destination) !== $hash) {
+                throw new RuntimeException('The managed image identity already contains different or incomplete bytes.');
+            }
+            $this->assetChange('seal', ['id' => $identity, 'key' => $key, 'hash' => $hash, 'size' => $size, 'mime' => $mime]);
+
+            return $identity;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /**
+     * A current read and committed hold precede any emitted managed URL. Private previews never
+     * mint public authority; their URLs are additionally checked by the authenticated serving route.
+     *
+     * @return ?array{payload: array<string, mixed>, hold: string, asset: ?string, audience: string}
+     */
+    public function snapshot(int $courseId, string $audience = 'public'): ?array
+    {
+        $this->lastSecondaryFailure = null;
+        if ($audience !== 'public' && ! preg_match('/\Auser:[1-9][0-9]*\z/', $audience)) {
+            throw new LogicException('Unsupported Course snapshot audience.');
+        }
+        $hold = self::identity(bin2hex(random_bytes(32)));
+        $connection = null;
+        $began = false;
+        $commit = false;
+        $state = NativeMutationBoundary::enter();
+        try {
+            $connection = $this->profile->open();
+            $connection->beginTransaction();
+            $began = true;
+            $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
+            $course = self::row($connection, 'SELECT current_document_id,owner_incarnation,content_revision,photo_asset_id,status,category_id FROM courses WHERE id=?'.$lock, [$courseId]);
+            if ($course === null || $course['current_document_id'] === null) {
+                $connection->rollBack();
+                $began = false;
+
+                return null;
+            }
+            if ($audience === 'public') {
+                $category = $course['category_id'] === null ? null : self::row($connection, 'SELECT status FROM course_categories WHERE id=?'.$lock, [$course['category_id']]);
+                if ($course['status'] !== 'active' || ($course['category_id'] !== null && ($category['status'] ?? null) !== 'active')) {
+                    $connection->rollBack();
+                    $began = false;
+
+                    return null;
+                }
+            }
+            $document = self::row($connection, 'SELECT d.* FROM cms_content_documents d JOIN cms_document_admissions a ON a.document_id=d.id WHERE d.id=?'.$lock, [$course['current_document_id']]);
+            if ($document === null || $document['state'] !== 'Ready' || $document['owner_type'] !== 'course' || (int) $document['owner_key'] !== $courseId || $document['owner_incarnation'] !== $course['owner_incarnation'] || (int) $document['revision'] !== (int) $course['content_revision'] || (int) $document['coverage_version'] !== 1 || hash('sha256', $document['payload']) !== $document['payload_hash']) {
+                throw new RuntimeException('The Course document authority is inconsistent.');
+            }
+            $manifest = [];
+            if ($course['photo_asset_id'] !== null) {
+                $reference = self::row($connection, 'SELECT asset_id FROM cms_media_references WHERE document_id=? AND slot=?', [$document['id'], 'photo']);
+                if (($reference['asset_id'] ?? null) !== $course['photo_asset_id']) {
+                    throw new RuntimeException('The Course photo manifest is inconsistent.');
+                }
+                $manifest[] = ['asset' => $course['photo_asset_id'], 'slot' => 'photo'];
+            }
+            if (hash('sha256', json_encode($manifest, JSON_THROW_ON_ERROR)) !== $document['manifest_hash']) {
+                throw new RuntimeException('The Course document manifest is inconsistent.');
+            }
+            $payload = json_decode($document['payload'], true, flags: JSON_THROW_ON_ERROR);
+            if ($audience === 'public' && (($payload['status'] ?? null) !== 'active' || ($payload['category_id'] ?? null) != $course['category_id'])) {
+                $connection->rollBack();
+                $began = false;
+
+                return null;
+            }
+            self::write($connection, 'INSERT INTO cms_document_holds (id,document_id,kind,audience,expires_at) VALUES (?,?,?,?,?)', [$hold, $document['id'], $audience === 'public' ? 'PublicSnapshot' : 'AuthenticatedPreview', $audience, gmdate('Y-m-d H:i:s', time() + 86400)]);
+            $commit = true;
+            $connection->commit();
+
+            return ['payload' => $payload, 'hold' => $hold, 'asset' => $course['photo_asset_id'], 'audience' => $audience];
+        } catch (Throwable $primary) {
+            if ($began && ! $commit) {
+                try {
+                    $connection->rollBack();
+                } catch (Throwable $rollbackError) {
+                    $this->lastSecondaryFailure = $rollbackError::class.': '.$rollbackError->getMessage();
+                }
+            }
+            throw $primary;
+        } finally {
+            $connection = null;
+            NativeMutationBoundary::leave($state);
+        }
+    }
+
+    /** Returns only a checked private filename; the route opens it before returning a stream. */
+    public function heldFile(string $hold, string $asset, string $audience = 'public'): ?string
+    {
+        $connection = null;
+        $state = NativeMutationBoundary::enter();
+        try {
+            $connection = $this->profile->open();
+            $row = self::row($connection, 'SELECT a.object_key FROM cms_document_holds h JOIN cms_media_references r ON r.document_id=h.document_id JOIN cms_media_assets a ON a.id=r.asset_id WHERE h.id=? AND r.asset_id=? AND h.audience=? AND h.kind=? AND h.expires_at>? AND a.state=?', [$hold, $asset, $audience, $audience === 'public' ? 'PublicSnapshot' : 'AuthenticatedPreview', gmdate('Y-m-d H:i:s'), 'Ready']);
+        } finally {
+            $connection = null;
+            NativeMutationBoundary::leave($state);
+        }
+        if ($row === null || ! preg_match('/\A[0-9a-f-]{36}\.(jpg|png|gif)\z/', $row['object_key'])) {
+            return null;
+        }
+
+        return $this->directory.'/'.$row['object_key'];
+    }
+
+    /** @return ?array{stream: resource, mime: string} */
+    public function openHeldImage(string $hold, string $asset, string $audience = 'public'): ?array
+    {
+        $this->prepareDirectory();
+        $lock = $this->lock($asset);
+        try {
+            $filename = $this->heldFile($hold, $asset, $audience);
+            if ($filename === null || is_link($filename) || ! is_file($filename)) {
+                return null;
+            }
+            $stream = fopen($filename, 'rb');
+            if ($stream === false) {
+                throw new RuntimeException('The held Course image is unavailable.');
+            }
+
+            return ['stream' => $stream, 'mime' => match (pathinfo($filename, PATHINFO_EXTENSION)) {
+                'jpg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif',
+            }];
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /** @return array{deleted: int, protected: int, failed: int} */
+    public function collect(int $limit = 25): array
+    {
+        if (NativeMutationBoundary::active()) {
+            throw new LogicException('Cleanup must run outside all caller roots.');
+        }
+        $limit = max(1, min(100, $limit));
+        $this->prepareDirectory();
+        $this->retireUnusedDocuments($limit);
+        $connection = null;
+        $statement = null;
+        $state = NativeMutationBoundary::enter();
+        try {
+            $connection = $this->profile->open();
+            $statement = $connection->prepare('SELECT a.id FROM cms_media_assets a WHERE a.state<>? AND a.collect_after<=? AND NOT EXISTS (SELECT 1 FROM cms_media_references r WHERE r.asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.photo_asset_id=a.id) ORDER BY a.collect_after,a.id LIMIT '.$limit);
+            $statement->execute(['Deleted', gmdate('Y-m-d H:i:s')]);
+            $identities = $statement->fetchAll(PDO::FETCH_COLUMN);
+        } finally {
+            $statement = null;
+            $connection = null;
+            NativeMutationBoundary::leave($state);
+        }
+        $result = ['deleted' => 0, 'protected' => 0, 'failed' => 0];
+        foreach ($identities as $identity) {
+            $lock = $this->lock($identity);
+            try {
+                $certificate = $this->assetChange('retire', ['id' => $identity]);
+                if ($certificate === null) {
+                    $result['protected']++;
+
+                    continue;
+                }
+                $filename = $this->directory.'/'.$certificate['object_key'];
+                if (! preg_match('/\A[0-9a-f-]{36}\.(jpg|png|gif)\z/', $certificate['object_key'])
+                    || is_link($filename) || (file_exists($filename) && ! is_file($filename))) {
+                    $result['failed']++;
+
+                    continue;
+                }
+                if (is_file($filename) && ! unlink($filename)) {
+                    $result['failed']++;
+
+                    continue;
+                }
+                $this->assetChange('deleted', ['id' => $identity]);
+                $result['deleted']++;
+            } finally {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+            }
+        }
+
+        return $result;
+    }
+
+    private function retireUnusedDocuments(int $limit): void
+    {
+        $this->lastSecondaryFailure = null;
+        $connection = null;
+        $statement = null;
+        $began = false;
+        $commit = false;
+        $state = NativeMutationBoundary::enter();
+        try {
+            $connection = $this->profile->open();
+            $connection->beginTransaction();
+            $began = true;
+            self::write($connection, 'DELETE FROM cms_document_holds WHERE id IN (SELECT id FROM (SELECT id FROM cms_document_holds WHERE expires_at IS NOT NULL AND expires_at<=? LIMIT '.$limit.') expired_holds)', [gmdate('Y-m-d H:i:s')]);
+            $statement = $connection->query("SELECT d.id FROM cms_content_documents d WHERE d.state='Ready' AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM cms_document_holds h WHERE h.document_id=d.id) ORDER BY d.id LIMIT ".$limit);
+            $documents = $statement->fetchAll(PDO::FETCH_COLUMN);
+            $statement = null;
+            foreach ($documents as $document) {
+                try {
+                    self::write($connection, 'DELETE FROM cms_document_admissions WHERE document_id=?', [$document]);
+                } catch (PDOException $exception) {
+                    if ($exception->getCode() !== '23000') {
+                        throw $exception;
+                    }
+
+                    continue;
+                }
+                self::write($connection, 'UPDATE cms_content_documents SET state=? WHERE id=?', ['Retired', $document]);
+                self::write($connection, 'DELETE FROM cms_media_references WHERE document_id=?', [$document]);
+            }
+            $commit = true;
+            $connection->commit();
+        } catch (Throwable $primary) {
+            if ($began && ! $commit) {
+                try {
+                    $connection->rollBack();
+                } catch (Throwable $rollbackError) {
+                    $this->lastSecondaryFailure = $rollbackError::class.': '.$rollbackError->getMessage();
+                }
+            }
+            throw $primary;
+        } finally {
+            $statement = null;
+            $connection = null;
+            NativeMutationBoundary::leave($state);
+        }
+    }
+
+    /**
+     * Finite asset protocol; operation names and all SQL are private, fixed application code.
+     *
+     * @param  array{id: string, key?: string, hash?: string, size?: int, mime?: string}  $input
+     * @return ?array<string, mixed>
+     */
+    private function assetChange(string $operation, array $input): ?array
+    {
+        $this->lastSecondaryFailure = null;
+        $connection = null;
+        $began = false;
+        $commit = false;
+        $state = NativeMutationBoundary::enter();
+        try {
+            $connection = $this->profile->open();
+            $connection->beginTransaction();
+            $began = true;
+            $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
+            $asset = self::row($connection, 'SELECT * FROM cms_media_assets WHERE id=?'.$lock, [$input['id']]);
+            if ($operation === 'reserve') {
+                if ($asset === null) {
+                    self::write($connection, 'INSERT INTO cms_media_assets (id,object_key,sha256,byte_size,mime_type,collect_after) VALUES (?,?,?,?,?,?)', [$input['id'], $input['key'], $input['hash'], $input['size'], $input['mime'], gmdate('Y-m-d H:i:s', time() + 86400)]);
+                    $asset = ['object_key' => $input['key']];
+                } elseif (! in_array($asset['state'], ['Reserved', 'Ready'], true) || $asset['sha256'] !== $input['hash'] || (int) $asset['byte_size'] !== $input['size'] || $asset['mime_type'] !== $input['mime']) {
+                    throw new CourseMutationRejected('photo', 'This upload form has already been used. Reload it before choosing another image.');
+                }
+            } elseif ($operation === 'seal') {
+                if ($asset === null || ! in_array($asset['state'], ['Reserved', 'Ready'], true) || $asset['sha256'] !== $input['hash']) {
+                    throw new LogicException('The immutable upload reservation cannot be sealed.');
+                }
+                if ($asset['state'] === 'Reserved') {
+                    self::write($connection, 'UPDATE cms_media_assets SET state=? WHERE id=?', ['Ready', $input['id']]);
+                    self::write($connection, 'INSERT INTO cms_asset_admissions (asset_id) VALUES (?)', [$input['id']]);
+                }
+            } elseif ($operation === 'retire') {
+                if ($asset === null || $asset['state'] === 'Deleted' || $asset['collect_after'] > gmdate('Y-m-d H:i:s')) {
+                    $connection->rollBack();
+                    $began = false;
+
+                    return null;
+                }
+                $receiptId = self::identity('delete-bytes:'.$input['id']);
+                $certificate = json_encode(['asset' => $asset['id'], 'key' => $asset['object_key'], 'hash' => $asset['sha256']], JSON_THROW_ON_ERROR);
+                if ($asset['state'] !== 'Retiring') {
+                    self::write($connection, 'INSERT INTO cms_mutations (scope,id,actor,action,payload_hash,result,cache_pending,completed_at) VALUES (?,?,?,?,?,?,0,?)', ['media-delete/v1', $receiptId, 'system', 'media.retire', hash('sha256', $certificate), $certificate, gmdate('Y-m-d H:i:s')]);
+                    try {
+                        self::write($connection, 'DELETE FROM cms_asset_admissions WHERE asset_id=?', [$input['id']]);
+                    } catch (PDOException $exception) {
+                        if ($exception->getCode() !== '23000') {
+                            throw $exception;
+                        }
+                        $connection->rollBack();
+                        $began = false;
+
+                        return null;
+                    }
+                    self::write($connection, 'UPDATE cms_media_assets SET state=? WHERE id=?', ['Retiring', $input['id']]);
+                }
+                $receipt = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', ['media-delete/v1', $receiptId]);
+                if ($receipt === null || $receipt['actor'] !== 'system' || $receipt['action'] !== 'media.retire' || $receipt['payload_hash'] !== hash('sha256', $certificate) || $receipt['result'] !== $certificate || $receipt['completed_at'] === null) {
+                    throw new RuntimeException('The managed deletion certificate is incomplete or mismatched.');
+                }
+            } elseif ($operation === 'deleted') {
+                if ($asset === null || $asset['state'] !== 'Retiring') {
+                    throw new LogicException('Only certified retiring assets can finish deletion.');
+                }
+                self::write($connection, 'UPDATE cms_media_assets SET state=?,deleted_at=? WHERE id=?', ['Deleted', gmdate('Y-m-d H:i:s'), $input['id']]);
+            } else {
+                throw new LogicException('Unknown private asset operation.');
+            }
+            $commit = true;
+            $connection->commit();
+
+            return $asset;
+        } catch (Throwable $primary) {
+            if ($began && ! $commit) {
+                try {
+                    $connection->rollBack();
+                } catch (Throwable $rollbackError) {
+                    $this->lastSecondaryFailure = $rollbackError::class.': '.$rollbackError->getMessage();
+                }
+            }
+            throw $primary;
+        } finally {
+            $connection = null;
+            NativeMutationBoundary::leave($state);
+        }
+    }
+
+    private function prepareDirectory(): void
+    {
+        if (! is_dir($this->directory) && ! mkdir($this->directory, 0700, true) && ! is_dir($this->directory)) {
+            throw new RuntimeException('Managed Course storage is unavailable.');
+        }
+        if (! is_dir($this->directory.'/.locks') && ! mkdir($this->directory.'/.locks', 0700) && ! is_dir($this->directory.'/.locks')) {
+            throw new RuntimeException('Managed Course storage locks are unavailable.');
+        }
+    }
+
+    /** @return resource */
+    private function lock(string $identity)
+    {
+        if (! preg_match('/\A[0-9a-f-]{36}\z/', $identity)) {
+            throw new LogicException('Invalid managed identity.');
+        }
+        $lock = fopen($this->directory.'/.locks/'.$identity, 'c+b');
+        if ($lock === false || ! flock($lock, LOCK_EX)) {
+            throw new RuntimeException('Managed Course storage lock failed.');
+        }
+
+        return $lock;
+    }
+
+    private static function identity(string $input): string
+    {
+        $hash = hash('sha256', $input);
+
+        return substr($hash, 0, 8).'-'.substr($hash, 8, 4).'-4'.substr($hash, 13, 3).'-8'.substr($hash, 17, 3).'-'.substr($hash, 20, 12);
+    }
+
+    /** @param list<string|int|null> $values */
+    private static function write(PDO $connection, string $sql, array $values): void
+    {
+        $statement = null;
+        try {
+            $statement = $connection->prepare($sql);
+            $statement->execute($values);
+        } finally {
+            $statement = null;
+        }
+    }
+
+    /**
+     * @param  list<string|int|null>  $values
+     * @return ?array<string, mixed>
+     */
+    private static function row(PDO $connection, string $sql, array $values): ?array
+    {
+        $statement = null;
+        try {
+            $statement = $connection->prepare($sql);
+            $statement->execute($values);
+            $row = $statement->fetch(PDO::FETCH_ASSOC);
+
+            return $row === false ? null : $row;
+        } finally {
+            $statement = null;
+        }
+    }
+}

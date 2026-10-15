@@ -5,15 +5,39 @@ namespace App\Http\Requests\Admin;
 use App\Models\Course;
 use App\Models\SiteSetting;
 use App\Rules\PublicMediaPath;
+use App\Services\CourseMutation;
 use App\Services\SlugRedirectService;
+use App\Support\PublicAsset;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class CourseRequest extends CMSRequest
 {
+    /** @var ?array<string, mixed> */
+    private ?array $nativeReplay = null;
+
+    private bool $nativeReplayChecked = false;
+
+    /** @return ?array<string, mixed> */
+    public function replayReceipt(): ?array
+    {
+        if (! $this->nativeReplayChecked) {
+            $this->nativeReplayChecked = true;
+            $identity = $this->input('mutation_id');
+            if (config('goldeneye.phase_iv_courses') === true && $this->input('mutation_scope') === CourseMutation::Scope && is_string($identity) && Str::isUuid($identity)) {
+                $this->nativeReplay = app(CourseMutation::class)->replayCandidate($identity, 'user:'.$this->user()->getAuthIdentifier());
+            }
+        }
+
+        return $this->nativeReplay;
+    }
+
     protected function prepareForValidation(): void
     {
         parent::prepareForValidation();
+        if (is_string($this->input('mutation_id'))) {
+            $this->merge(['mutation_id' => strtolower($this->input('mutation_id'))]);
+        }
 
         if ($this->routeIs('admin.courses.store')) {
             $this->mergeIfMissing(['status' => 'inactive']);
@@ -35,7 +59,9 @@ class CourseRequest extends CMSRequest
             $courseId = $courseId->getKey();
         }
 
-        return array_merge(parent::rules(), [
+        $rules = array_merge(parent::rules(), [
+            'mutation_id' => [Rule::requiredIf(config('goldeneye.phase_iv_courses') === true), 'nullable', 'uuid'],
+            'mutation_scope' => [Rule::requiredIf(config('goldeneye.phase_iv_courses') === true), 'nullable', Rule::in([CourseMutation::Scope])],
             'meta_title' => ['nullable', 'string', 'max:70'],
             'meta_description' => ['nullable', 'string', 'max:500'],
             'meta_keywords' => ['nullable', 'string', 'max:500'],
@@ -93,6 +119,24 @@ class CourseRequest extends CMSRequest
                 }),
             ],
         ]);
+        if (config('goldeneye.phase_iv_courses') === true) {
+            if ($this->replayReceipt() !== null) {
+                $rules['slug'] = array_slice($rules['slug'], 0, 4);
+                $rules['category_id'] = array_slice($rules['category_id'], 0, 2);
+                $rules['teacher_id'] = array_slice($rules['teacher_id'], 0, 2);
+                $rules['faqs.*'] = array_slice($rules['faqs.*'], 0, 2);
+                $rules['photo'] = array_slice($rules['photo'], 0, 3);
+            }
+            foreach (['name', 'badge_text', 'description', 'course_outline', 'fit_note', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary'] as $field) {
+                $rules[$field][] = static function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && PublicAsset::isManagedPath($value)) {
+                        $fail('Please select managed images through the image field.');
+                    }
+                };
+            }
+        }
+
+        return $rules;
     }
 
     public function messages(): array
