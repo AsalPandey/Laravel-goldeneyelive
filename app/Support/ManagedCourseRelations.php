@@ -3,9 +3,11 @@
 namespace App\Support;
 
 use App\Models\Course;
+use App\Models\FAQ;
 use App\Services\CourseMutation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
 use LogicException;
@@ -15,11 +17,12 @@ final class ManagedCourseRelations extends BelongsToMany
 {
     public function sync(mixed $ids, mixed $detaching = true): array
     {
-        if (! $this->parent instanceof Course) {
+        if ($this->table !== 'course_faq') {
             return parent::sync($ids, $detaching);
         }
-        if (! $this->parent instanceof Course || $detaching !== true || ! is_array($ids)
-            || ! array_is_list($ids) || $this->parent->requiresReload() || NativeMutationBoundary::active() || $this->parent->getConnection()->transactionLevel() !== 0) {
+        if ((! $this->parent instanceof Course && ! $this->parent instanceof FAQ) || $detaching !== true || ! is_array($ids)
+            || ! array_is_list($ids) || ($this->parent instanceof Course && $this->parent->requiresReload())
+            || NativeMutationBoundary::active() || $this->parent->getConnection()->transactionLevel() !== 0) {
             throw new LogicException('Use explicit CourseCallerContext FAQ composition or a complete FAQ selection.');
         }
         $faqIds = [];
@@ -34,7 +37,9 @@ final class ManagedCourseRelations extends BelongsToMany
         if ($profile->identity() !== $mutation->profileIdentity()) {
             throw new LogicException('The Course FAQ owner belongs to another writer. Use its explicit native profile.');
         }
-        $result = $mutation->syncFaqs((string) Str::uuid(), 'application', (int) $this->parent->getKey(), $faqIds);
+        $result = $this->parent instanceof Course
+            ? $mutation->syncFaqs((string) Str::uuid(), 'application', (int) $this->parent->getKey(), $faqIds)
+            : $mutation->syncFaqCourses((string) Str::uuid(), 'application', (int) $this->parent->getKey(), $faqIds);
 
         return $result['pivots'];
     }
@@ -44,10 +49,26 @@ final class ManagedCourseRelations extends BelongsToMany
         return $this->sync($ids, $detaching);
     }
 
+    public function getPivotClass(): string
+    {
+        return $this->table === 'course_faq' ? ReadOnlyCourseFaqPivot::class : parent::getPivotClass();
+    }
+
+    public function newPivot(array $attributes = [], mixed $exists = false): Pivot
+    {
+        if ($this->table !== 'course_faq') {
+            return parent::newPivot($attributes, $exists);
+        }
+        $attributes = array_merge(array_column($this->pivotValues, 'value', 'column'), $attributes);
+
+        return ReadOnlyCourseFaqPivot::fromRawAttributes($this->parent, $attributes, $this->table, $exists)
+            ->setPivotKeys($this->foreignPivotKey, $this->relatedPivotKey)->setRelatedModel($this->related);
+    }
+
     public function newPivotStatement(): Builder
     {
         $connection = $this->parent->getConnection();
-        if (! $this->parent instanceof Course) {
+        if ($this->table !== 'course_faq' && ! $this->parent instanceof Course) {
             return $connection->query()->from($this->table);
         }
 
@@ -86,7 +107,7 @@ final class ManagedCourseRelations extends BelongsToMany
 
     public function attach(mixed $ids, array $attributes = [], mixed $touch = true): void
     {
-        if (! $this->parent instanceof Course) {
+        if ($this->table !== 'course_faq' && ! $this->parent instanceof Course) {
             parent::attach($ids, $attributes, $touch);
 
             return;
@@ -101,7 +122,7 @@ final class ManagedCourseRelations extends BelongsToMany
 
     public function detach(mixed $ids = null, mixed $touch = true): int
     {
-        if (! $this->parent instanceof Course) {
+        if ($this->table !== 'course_faq' && ! $this->parent instanceof Course) {
             return parent::detach($ids, $touch);
         }
         throw new LogicException('Use the Course mutation plan; this relation writer is not admitted.');
@@ -114,7 +135,7 @@ final class ManagedCourseRelations extends BelongsToMany
 
     public function updateExistingPivot(mixed $id, array $attributes, mixed $touch = true): int
     {
-        if (! $this->parent instanceof Course) {
+        if ($this->table !== 'course_faq' && ! $this->parent instanceof Course) {
             return parent::updateExistingPivot($id, $attributes, $touch);
         }
         throw new LogicException('Use the Course mutation plan; this relation writer is not admitted.');

@@ -8,6 +8,9 @@
         <div class="rounded-2xl border border-neutral-100 bg-white p-10 shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
             <form action="{{ route('admin.faq.store') }}" method="POST" class="space-y-8">
                 @csrf
+                @if(config('goldeneye.phase_iv_courses') === true)
+                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                @endif
             @role('Staff')
                 @unless(auth()->user()->hasRole('Admin'))
                     <p class="text-sm text-neutral-500">New content is saved as draft or inactive. An Admin can publish it.</p>

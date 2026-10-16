@@ -6,8 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\FAQRequest;
 use App\Models\Course;
 use App\Models\FAQ;
+use App\Services\CourseCacheInvalidation;
+use App\Services\CourseMutation;
+use App\Support\CourseMutationRejected;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RealRashid\SweetAlert\Facades\Alert;
 
 class FAQController extends Controller
@@ -48,6 +54,9 @@ class FAQController extends Controller
 
     public function store(FAQRequest $request)
     {
+        if (config('goldeneye.phase_iv_courses') === true) {
+            return $this->nativeFaqMutation($request, $request->validated());
+        }
         $validated = $request->validated();
         $validated['order_priority'] = (int) ($validated['order_priority'] ?? 0);
         $validated['status'] ??= 'inactive';
@@ -89,6 +98,9 @@ class FAQController extends Controller
 
     public function update(FAQRequest $request, $id)
     {
+        if (config('goldeneye.phase_iv_courses') === true) {
+            return $this->nativeFaqMutation($request, $request->validated(), (int) $id);
+        }
         $faq = FAQ::findOrFail($id);
         $validated = $request->validated();
         $validated['order_priority'] = (int) ($validated['order_priority'] ?? 0);
@@ -109,6 +121,11 @@ class FAQController extends Controller
 
     public function destroy($id)
     {
+        if (config('goldeneye.phase_iv_courses') === true) {
+            $request = request();
+
+            return $this->nativeFaqMutation($request, $request->validate(['mutation_id' => ['nullable', 'uuid']]), (int) $id, true);
+        }
         $faq = FAQ::findOrFail($id);
         $faq->delete();
         $this->clearSiteCache();
@@ -116,5 +133,33 @@ class FAQController extends Controller
         Alert::success('Success', 'FAQ permanently deleted.');
 
         return back();
+    }
+
+    /** @param array<string, mixed> $validated */
+    private function nativeFaqMutation(Request $request, array $validated, ?int $id = null, bool $delete = false): RedirectResponse
+    {
+        $receipt = $validated['mutation_id'] ?? (string) Str::uuid();
+        $actor = 'user:'.$request->user()->getAuthIdentifier();
+        $courseIds = array_map(intval(...), $validated['courses'] ?? []);
+        unset($validated['mutation_id'], $validated['courses']);
+        $validated['order_priority'] = (int) ($validated['order_priority'] ?? 0);
+        try {
+            $mutation = app(CourseMutation::class);
+            if ($delete) {
+                $mutation->deleteFaq($receipt, $actor, $id);
+            } else {
+                $mutation->saveFaq($receipt, $actor, $id, $validated, $courseIds);
+            }
+        } catch (CourseMutationRejected $error) {
+            if ($error->field === 'faq') {
+                abort(404);
+            }
+            throw ValidationException::withMessages([$error->field => $error->getMessage()]);
+        }
+        $pending = app(CourseCacheInvalidation::class)->flush()['pending'];
+        $message = $pending ? 'FAQ saved. The public cache refresh is pending.' : ($delete ? 'FAQ permanently deleted.' : 'FAQ saved successfully.');
+        Alert::success('Success', $message);
+
+        return redirect()->route('admin.faq.index')->with('status', $message);
     }
 }

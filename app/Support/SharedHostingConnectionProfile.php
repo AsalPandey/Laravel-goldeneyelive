@@ -7,6 +7,8 @@ use PDO;
 
 final readonly class SharedHostingConnectionProfile
 {
+    private const SqlMode = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
+
     /**
      * Only built-in PDO scalar options and fixed session setup enter the native interval.
      *
@@ -21,6 +23,8 @@ final readonly class SharedHostingConnectionProfile
         private array $setup,
         public string $driver,
         private string $database,
+        private ?string $charset = null,
+        private ?string $collation = null,
     ) {}
 
     public function identity(): string
@@ -28,7 +32,7 @@ final readonly class SharedHostingConnectionProfile
         $options = $this->options;
         ksort($options);
 
-        return hash('sha256', json_encode([$this->dsn, $this->username, $options], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$this->dsn, $this->username, $options, $this->setup], JSON_THROW_ON_ERROR));
     }
 
     /** @param array<string, mixed> $configuration */
@@ -101,11 +105,11 @@ final readonly class SharedHostingConnectionProfile
 
         return new self($dsn, $configuration['username'] ?? null, $configuration['password'] ?? null, $options, [
             "SET NAMES '".$charset."' COLLATE '".$collation."'",
-            "SET SESSION sql_mode='ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'",
+            "SET SESSION sql_mode='".self::SqlMode."'",
             'SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED',
             "SET SESSION time_zone='+00:00'",
             'SET SESSION foreign_key_checks=1',
-        ], 'mysql', $database);
+        ], 'mysql', $database, $charset, $collation);
     }
 
     /** Called only while NativeMutationBoundary is entered; never reconnects. */
@@ -172,10 +176,32 @@ final readonly class SharedHostingConnectionProfile
                     || ! str_starts_with($connection->getAttribute(PDO::ATTR_CLIENT_VERSION), 'mysqlnd 8.4.')) {
                     throw new InvalidArgumentException('The caller PDO client and prepare behavior are not qualified.');
                 }
-                $statement = $connection->query('SELECT DATABASE() AS database_name, @@foreign_key_checks AS foreign_keys_enabled');
+                $isolation = str_contains($connection->getAttribute(PDO::ATTR_SERVER_VERSION), 'MariaDB')
+                    ? '@@session.tx_isolation' : '@@session.transaction_isolation';
+                $statement = $connection->query('SELECT DATABASE() AS database_name, @@foreign_key_checks AS foreign_keys_enabled, '
+                    .'@@character_set_client AS client_charset, @@character_set_connection AS connection_charset, '
+                    .'@@character_set_results AS results_charset, @@collation_connection AS connection_collation, '
+                    .'@@sql_mode AS sql_mode, @@time_zone AS time_zone, '.$isolation.' AS isolation_level');
                 $identity = $statement->fetch(PDO::FETCH_ASSOC);
                 if ($identity['database_name'] !== $this->database || (int) $identity['foreign_keys_enabled'] !== 1) {
                     throw new InvalidArgumentException('The caller PDO belongs to another database.');
+                }
+                $expectedMode = explode(',', self::SqlMode);
+                $actualMode = explode(',', strtoupper($identity['sql_mode']));
+                sort($expectedMode);
+                sort($actualMode);
+                $expectedCharset = $this->charset === 'utf8' ? 'utf8mb3' : $this->charset;
+                $expectedCollation = preg_replace('/^utf8_/', 'utf8mb3_', $this->collation);
+                foreach (['client_charset', 'connection_charset', 'results_charset'] as $key) {
+                    $actualCharset = $identity[$key] === 'utf8' ? 'utf8mb3' : $identity[$key];
+                    if ($actualCharset !== $expectedCharset) {
+                        throw new InvalidArgumentException('Caller character sets must match the declared native writer profile.');
+                    }
+                }
+                if (preg_replace('/^utf8_/', 'utf8mb3_', $identity['connection_collation']) !== $expectedCollation
+                    || $actualMode !== $expectedMode || $identity['time_zone'] !== '+00:00'
+                    || str_replace('_', '-', strtoupper($identity['isolation_level'])) !== 'READ-COMMITTED') {
+                    throw new InvalidArgumentException('Caller collation, SQL mode, isolation and timezone must match the declared native writer profile.');
                 }
             }
         } finally {

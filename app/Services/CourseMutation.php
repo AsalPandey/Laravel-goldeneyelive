@@ -24,6 +24,8 @@ final class CourseMutation
         'meta_keywords', 'aeo_summary', 'schema_markup', 'status', 'is_featured', 'display_order',
     ];
 
+    private const FaqFields = ['question', 'answer', 'status', 'order_priority', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary', 'schema_markup'];
+
     /** @var array{state: string, receipt: string, secondary: ?string, action?: string, payload_hash?: string} */
     public array $lastOutcome = ['state' => 'NotStarted', 'receipt' => '', 'secondary' => null];
 
@@ -120,6 +122,29 @@ final class CourseMutation
         return $this->mutate('save', $receipt, $actor, $courseId, [], $faqIds, null, null);
     }
 
+    /** @param array<string, string|int|bool|null> $attributes
+     * @param  list<int>  $courseIds
+     * @return array<string, mixed>
+     */
+    public function saveFaq(string $receipt, string $actor, ?int $faqId, array $attributes, array $courseIds): array
+    {
+        return $this->mutate('faq.save', $receipt, $actor, $faqId, $attributes, $courseIds, null, null);
+    }
+
+    /** @param list<int> $courseIds
+     * @return array<string, mixed>
+     */
+    public function syncFaqCourses(string $receipt, string $actor, int $faqId, array $courseIds): array
+    {
+        return $this->mutate('faq.sync', $receipt, $actor, $faqId, [], $courseIds, null, null);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteFaq(string $receipt, string $actor, int $faqId): array
+    {
+        return $this->mutate('faq.delete', $receipt, $actor, $faqId, [], [], null, null);
+    }
+
     /** @return list<string> */
     public function pendingCacheReceipts(): array
     {
@@ -167,8 +192,9 @@ final class CourseMutation
         if (! preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/D', $receipt) || $actor === '' || strlen($actor) > 100) {
             throw new InvalidArgumentException('A stable mutation UUID and actor are required.');
         }
+        $inverseFaq = in_array($action, ['faq.save', 'faq.sync', 'faq.delete'], true);
         foreach ($attributes as $field => $value) {
-            if (! in_array($field, self::FIELDS, true) || (! is_scalar($value) && $value !== null) || is_float($value)) {
+            if (! in_array($field, $inverseFaq ? self::FaqFields : self::FIELDS, true) || (! is_scalar($value) && $value !== null) || is_float($value)) {
                 throw new InvalidArgumentException('Unsupported Course field or value.');
             }
             if (is_string($value) && PublicAsset::isManagedPath($value)) {
@@ -222,7 +248,9 @@ final class CourseMutation
                 $result = self::decodeResult($existing['result']);
             }
             if (! isset($result)) {
-                $result = $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now);
+                $result = $inverseFaq
+                    ? $this->writeFaq($connection, $action, $courseId, $attributes, $faqIds ?? [], $now)
+                    : $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now);
                 self::statement($connection, 'UPDATE cms_mutations SET result=?,completed_at=?,cache_pending=1 WHERE scope=? AND id=?', [json_encode($result, JSON_THROW_ON_ERROR), $now, self::Scope, $receipt]);
             }
             if ($caller === null) {
@@ -262,6 +290,81 @@ final class CourseMutation
             $observer = null;
             $connection = null;
             NativeMutationBoundary::leave($state);
+        }
+    }
+
+    /**
+     * Parent FAQ and its complete inverse membership share the existing receipt/root.
+     * Each affected Course uses the same forward document/history/pivot SQL plan.
+     *
+     * @param  array<string, string|int|bool|null>  $attributes
+     * @param  list<int>  $courseIds
+     * @return array<string, mixed>
+     */
+    private function writeFaq(PDO $connection, string $action, ?int $faqId, array $attributes, array $courseIds, string $now): array
+    {
+        $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
+        $old = $faqId === null ? null : self::row($connection, 'SELECT * FROM f_a_q_s WHERE id=?'.$lock, [$faqId]);
+        if ($faqId !== null && $old === null) {
+            throw new CourseMutationRejected('faq', 'The FAQ no longer exists.');
+        }
+        $current = $faqId === null ? [] : self::ids($connection, 'SELECT course_id FROM course_faq WHERE faq_id=?'.$lock, [$faqId]);
+        $desired = $action === 'faq.delete' ? [] : $courseIds;
+        $data = $old === null ? $attributes : array_replace(array_intersect_key($old, array_flip(self::FaqFields)), $attributes);
+        $data += ['status' => 'inactive', 'order_priority' => 0];
+        if ($data['status'] !== 'active' && array_diff($desired, $current) !== []) {
+            throw new CourseMutationRejected('courses', 'A newly assigned FAQ must be active.');
+        }
+        if ($action === 'faq.save') {
+            $data['updated_at'] = $now;
+            if ($old === null) {
+                $data['created_at'] = $now;
+                self::insert($connection, 'f_a_q_s', $data);
+                $faqId = (int) $connection->lastInsertId();
+            } else {
+                self::update($connection, 'f_a_q_s', $data, $faqId);
+            }
+        }
+        $affected = array_values(array_unique([...$current, ...$desired]));
+        sort($affected);
+        foreach ($affected as $id) {
+            $course = self::row($connection, 'SELECT id,status FROM courses WHERE id=?'.$lock, [$id]);
+            if ($course === null || (! in_array($id, $current, true) && $course['status'] !== 'active')) {
+                throw new CourseMutationRejected('courses', 'New Course selections must refer to an active Course.');
+            }
+            $selection = self::ids($connection, 'SELECT faq_id FROM course_faq WHERE course_id=?', [$id]);
+            $selection = array_values(array_diff($selection, [$faqId]));
+            if (in_array($id, $desired, true)) {
+                $selection[] = $faqId;
+            }
+            sort($selection);
+            $this->writeCourse($connection, 'save', $id, [], $selection, null, self::uuid(), self::uuid(), $now);
+        }
+        if ($action === 'faq.delete') {
+            self::statement($connection, 'DELETE FROM f_a_q_s WHERE id=?', [$faqId]);
+        }
+
+        return ['id' => $faqId, 'document_id' => null, 'state' => 'Provisional', 'entity' => 'faq',
+            'pivots' => ['attached' => array_values(array_diff($desired, $current)), 'detached' => array_values(array_diff($current, $desired)), 'updated' => []]];
+    }
+
+    /** @param list<int> $values
+     * @return list<int>
+     */
+    private static function ids(PDO $connection, string $sql, array $values): array
+    {
+        $statement = null;
+        try {
+            $statement = $connection->prepare($sql);
+            $statement->execute($values);
+            $ids = [];
+            foreach ($statement->fetchAll(PDO::FETCH_COLUMN) as $id) {
+                $ids[] = (int) $id;
+            }
+
+            return $ids;
+        } finally {
+            $statement = null;
         }
     }
 

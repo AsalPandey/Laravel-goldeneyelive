@@ -94,6 +94,9 @@
                                 @role('Admin')
                                 <form action="{{ route('admin.faq.destroy', $faq->id) }}" method="POST" onsubmit="return confirm('Permanently delete this FAQ? This cannot be undone.')">
                                     @csrf @method('DELETE')
+                                    @if(config('goldeneye.phase_iv_courses') === true)
+                                        <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                                    @endif
                                     <button type="submit" class="p-2.5 rounded-xl bg-neutral-100 border border-neutral-200 text-neutral-600 hover:text-red-500 hover:border-red-200 hover:shadow-lg transition-all">
                                         <i class="fa fa-eraser"></i>
                                     </button>

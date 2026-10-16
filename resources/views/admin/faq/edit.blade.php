@@ -8,6 +8,9 @@
         <div class="rounded-2xl border border-neutral-100 bg-white p-10 shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
             <form action="{{ route('admin.faq.update', $faq->id) }}" method="POST" class="space-y-8">
                 @csrf @method('PUT')
+                @if(config('goldeneye.phase_iv_courses') === true)
+                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                @endif
                 <div>
                     <label class="premium-label">Question / Inquiry Title</label>
                     <input type="text" name="question" value="{{ old('question', $faq->question) }}" required class="premium-input">

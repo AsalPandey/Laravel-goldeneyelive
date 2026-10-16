@@ -12,7 +12,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        if (DB::connection()->getDriverName() === 'mysql') {
+        if (in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
             $tables = ['courses', 'course_faq', 'f_a_q_s', 'slug_redirects', 'join_now_queries', 'testimonials', 'blog_course', 'course_categories', 'teachers'];
             $engines = DB::table('information_schema.tables')->whereRaw('table_schema = DATABASE()')->whereIn('table_name', $tables)->pluck('engine', 'table_name');
             foreach ($tables as $name) {

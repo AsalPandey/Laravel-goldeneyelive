@@ -10,6 +10,7 @@ use App\Support\ManagedCourseQueryBuilder;
 use App\Support\ManagedCourseRelations;
 use App\Support\NativeMutationBoundary;
 use App\Support\PublicAsset;
+use App\Support\ReadOnlyCourseFaqPivot;
 use App\Support\SharedHostingConnectionProfile;
 use App\Traits\HasSlugRedirects;
 use App\Traits\HasUniqueSlug;
@@ -19,6 +20,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Str;
 use LogicException;
 use Throwable;
@@ -310,12 +312,22 @@ class Course extends Model
             || $this->getAttribute('slug') !== null;
     }
 
+    /** @param array<string, mixed> $attributes */
+    public function newPivot(Model $parent, array $attributes, mixed $table, mixed $exists, mixed $using = null): Pivot
+    {
+        if (config('goldeneye.phase_iv_courses') === true && $table === 'course_faq') {
+            $using = ReadOnlyCourseFaqPivot::class;
+        }
+
+        return parent::newPivot($parent, $attributes, $table, $exists, $using);
+    }
+
     public function faqs(): BelongsToMany
     {
         if (config('goldeneye.phase_iv_courses') === true) {
             $related = new FAQ;
 
-            return new ManagedCourseRelations($related->newQuery(), $this, 'course_faq', 'course_id', 'faq_id', 'id', 'id', 'faqs');
+            return (new ManagedCourseRelations($related->newQuery(), $this, 'course_faq', 'course_id', 'faq_id', 'id', 'id', 'faqs'))->using(ReadOnlyCourseFaqPivot::class);
         }
 
         return $this->belongsToMany(FAQ::class, 'course_faq', 'course_id', 'faq_id');
