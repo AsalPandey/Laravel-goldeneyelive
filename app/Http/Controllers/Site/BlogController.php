@@ -17,6 +17,7 @@ class BlogController extends Controller
     public function index(): View
     {
         $posts = BlogPost::publiclyVisible()->latest('published_at')->paginate(9);
+        $posts->setCollection($posts->getCollection()->filter(static fn (BlogPost $post): bool => $post->hasPresentation()));
 
         return view('site.blog.index', compact('posts'));
     }
@@ -26,6 +27,8 @@ class BlogController extends Controller
         $post = BlogPost::publiclyVisible()->where('slug', $slug)->first();
 
         if ($post) {
+            abort_unless($post->hasPresentation(), 404);
+
             return view('site.blog.show', $this->blogDetailViewData($post));
         }
 
@@ -74,7 +77,7 @@ class BlogController extends Controller
             ->where('id', '!=', $post->id)
             ->latest('published_at')
             ->limit(3)
-            ->get();
+            ->get()->filter(static fn (BlogPost $post): bool => $post->hasPresentation());
 
         return compact('post', 'relatedCourses', 'recentPosts');
     }

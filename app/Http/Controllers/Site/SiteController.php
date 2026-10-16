@@ -43,6 +43,10 @@ class SiteController extends Controller
             $viewData['courses'] = Course::publiclyVisible()->salesOrdered()->limit(6)->get()
                 ->filter(static fn (Course $course): bool => $course->hasPresentation());
         }
+        if (config('goldeneye.phase_iv_blog') === true) {
+            $viewData['posts'] = BlogPost::publiclyVisible()->latest('published_at')->limit(3)->get()
+                ->filter(static fn (BlogPost $post): bool => $post->hasPresentation());
+        }
 
         return view('site.index', $viewData);
     }

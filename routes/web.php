@@ -109,8 +109,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::patch('service-pillars/{service_pillar}/toggle-status', [ServicePillarController::class, 'toggleStatus'])->name('service-pillars.toggle-status')->middleware('role:Admin');
             Route::patch('courses/{id}/toggle-status', [CourseController::class, 'toggleStatus'])->name('courses.toggle-status')->middleware('role:Admin');
             Route::patch('courses/{id}/toggle-featured', [CourseController::class, 'toggleFeatured'])->name('courses.toggle-featured')->middleware('role:Admin');
-            Route::resource('blog', BlogController::class)->except('destroy')->middlewareFor(['edit', 'update'], 'role:Admin');
-            Route::patch('blog/{id}/toggle-status', [BlogController::class, 'toggleStatus'])->name('blog.toggle-status')->middleware('role:Admin');
+            Route::resource('blog', BlogController::class)->except('destroy')->middlewareFor(['edit', 'update'], 'role:Admin')->whereNumber('blog');
+            Route::patch('blog/{id}/toggle-status', [BlogController::class, 'toggleStatus'])->name('blog.toggle-status')->middleware('role:Admin')->whereNumber('id');
             Route::resource('faq', FAQController::class)->except('destroy')->middlewareFor(['edit', 'update'], 'role:Admin');
             Route::patch('faq/{id}/toggle-status', [FAQController::class, 'toggleStatus'])->name('faq.toggle-status')->middleware('role:Admin');
             Route::resource('teachers', TeacherController::class)->except('destroy')->middlewareFor(['edit', 'update'], 'role:Admin');
@@ -136,7 +136,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 Route::delete('courses/{course}', [CourseController::class, 'destroy'])->name('courses.destroy')->middleware('role:Admin');
                 Route::delete('categories/{category}', [CourseCategoryController::class, 'destroy'])->name('categories.destroy')->middleware('role:Admin');
                 Route::delete('service-pillars/{service_pillar}', [ServicePillarController::class, 'destroy'])->name('service-pillars.destroy')->middleware('role:Admin');
-                Route::delete('blog/{blog}', [BlogController::class, 'destroy'])->name('blog.destroy')->middleware('role:Admin');
+                Route::delete('blog/{blog}', [BlogController::class, 'destroy'])->name('blog.destroy')->middleware('role:Admin')->whereNumber('blog');
                 Route::delete('faq/{faq}', [FAQController::class, 'destroy'])->name('faq.destroy')->middleware('role:Admin');
                 Route::delete('teachers/{teacher}', [TeacherController::class, 'destroy'])->name('teachers.destroy')->middleware('role:Admin');
                 Route::delete('testimonials/{testimonial}', [TestimonialController::class, 'destroy'])->name('testimonials.destroy')->middleware('role:Admin');

@@ -41,6 +41,9 @@ class ReleaseContainment
             return false;
         }
         [$controller, $method] = explode('@', $action, 2);
+        if ($controller === BlogController::class && config('goldeneye.phase_iv_blog') === true) {
+            return false;
+        }
         if ($controller === CourseController::class && config('goldeneye.phase_iv_courses') === true) {
             return false;
         }

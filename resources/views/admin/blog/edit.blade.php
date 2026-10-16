@@ -10,7 +10,11 @@
 
         <div class="rounded-xl border border-neutral-200 bg-white p-8 shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
             <form action="{{ route('admin.blog.update', $post->id) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
-                @csrf @method('PUT')
+                @csrf
+                @if(config('goldeneye.phase_iv_blog'))
+                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                    <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::BlogScope }}">
+                @endif @method('PUT')
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
                         <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Blog Title</label>
@@ -76,7 +80,7 @@
                         <div class="space-y-4">
                             @if($post->image)
                                 <div class="relative group w-32 h-20 overflow-hidden rounded-xl">
-                                    <img src="{{ asset($post->image) }}" id="blog_image_preview" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" class="w-full h-full object-cover shadow-sm border-2 border-white">
+                                    <img src="{{ $post->imageUrl() }}" id="blog_image_preview" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" class="w-full h-full object-cover shadow-sm border-2 border-white">
                                     <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                                         <span class="text-[8px] text-white font-bold uppercase tracking-widest">Active Image</span>
                                     </div>
@@ -90,7 +94,7 @@
                             <div class="p-4 bg-neutral-50 rounded-xl border border-dashed border-neutral-200">
                                 <span class="text-[9px] font-black text-neutral-400 uppercase tracking-widest block mb-2">Replace: Library Path</span>
                                 <div class="flex gap-2">
-                                    <input type="text" name="image_path" id="image_path" value="{{ old('image_path', $post->image) }}" placeholder="e.g. site/img/carousel-1.png" class="flex-1 rounded-xl border-neutral-200 text-xs h-10 px-4 focus:border-orange-600 focus:ring-0">
+                                    <input type="text" name="image_path" id="image_path" value="{{ old('image_path', $post->getRawOriginal('image_asset_id') ? '' : $post->image) }}" placeholder="e.g. site/img/carousel-1.png" class="flex-1 rounded-xl border-neutral-200 text-xs h-10 px-4 focus:border-orange-600 focus:ring-0">
                                     <button type="button" onclick="openMediaVault('image_path', 'blog_image_preview')" class="bg-neutral-900 text-[#C5A059] text-[9px] font-black uppercase px-4 flex items-center justify-center rounded-xl hover:bg-orange-600 hover:text-white transition-all">
                                          Vault
                                     </button>

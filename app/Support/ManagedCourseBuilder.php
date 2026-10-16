@@ -9,6 +9,50 @@ use LogicException;
 /** Reject outer writers before Laravel opens helper savepoints or applies write scopes. */
 final class ManagedCourseBuilder extends Builder
 {
+    private bool $blogAssociation = false;
+
+    public function forBlogAssociation(): static
+    {
+        $this->blogAssociation = true;
+
+        return $this;
+    }
+
+    private function assertBlogRelatedCreationAllowed(): void
+    {
+        if ($this->blogAssociation) {
+            throw new LogicException('Create related content separately, then use the complete Blog relationship selection.');
+        }
+    }
+
+    public function create(array $attributes = []): Model
+    {
+        $this->assertBlogRelatedCreationAllowed();
+
+        return parent::create($attributes);
+    }
+
+    public function createQuietly(array $attributes = []): Model
+    {
+        $this->assertBlogRelatedCreationAllowed();
+
+        return parent::createQuietly($attributes);
+    }
+
+    public function forceCreate(array $attributes): Model
+    {
+        $this->assertBlogRelatedCreationAllowed();
+
+        return parent::forceCreate($attributes);
+    }
+
+    public function forceCreateQuietly(array $attributes = []): Model
+    {
+        $this->assertBlogRelatedCreationAllowed();
+
+        return parent::forceCreateQuietly($attributes);
+    }
+
     public function firstOrCreate(array $attributes = [], \Closure|array $values = []): Model
     {
         $this->assertStandaloneHelper();
@@ -42,6 +86,7 @@ final class ManagedCourseBuilder extends Builder
 
     private function assertStandaloneHelper(): void
     {
+        $this->assertBlogRelatedCreationAllowed();
         if (NativeMutationBoundary::active() || $this->getModel()->getConnection()->transactionLevel() !== 0) {
             throw new LogicException('Compose Course work through the enrolled native caller context.');
         }

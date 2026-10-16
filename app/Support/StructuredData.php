@@ -82,7 +82,7 @@ final class StructuredData
             ],
             'headline' => $post->title,
             'description' => Str::limit($description, 160, ''),
-            'image' => PublicAsset::canonicalUrl($post->image ?? null, 'site/img/carousel-1.png'),
+            'image' => $post->imageUrl(true),
             'author' => filled($post->author) && $post->author !== 'Golden Eye Academy' ? [
                 '@type' => 'Person',
                 'name' => $post->author,

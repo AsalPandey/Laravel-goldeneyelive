@@ -46,7 +46,7 @@
                             <div class="flex items-center gap-5">
                                 <div class="h-16 w-24 flex-shrink-0 relative group">
                                     <img class="h-full w-full rounded-xl shadow-sm object-cover border border-neutral-100 group-hover:opacity-75 transition-opacity" 
-                                         src="{{ asset($post->image ?? 'site/img/carousel-1.png') }}" 
+                                         src="{{ $post->imageUrl() }}"
                                          onerror="this.src='{{ asset('site/img/carousel-1.png') }}'"
                                          alt="{{ $post->title }}">
                                 </div>
@@ -59,7 +59,11 @@
                         <td class="px-6 py-5">
                             @role('Admin')
                             <form action="{{ route('admin.blog.toggle-status', $post->id) }}" method="POST">
-                                @csrf @method('PATCH')
+                                @csrf
+                @if(config('goldeneye.phase_iv_blog'))
+                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                    <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::BlogScope }}">
+                @endif @method('PATCH')
                                 <button type="submit" class="group transition-all">
                                     @if($post->status === 'published' && $post->published_at?->isFuture())
                                         <span class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 text-blue-700 px-3 py-1 text-[10px] font-black uppercase border border-blue-100 group-hover:bg-blue-100">
@@ -108,7 +112,11 @@
                                 @endrole
                                 @role('Admin')
                                 <form action="{{ route('admin.blog.destroy', $post->id) }}" method="POST" onsubmit="return confirm('Permanently delete this article? This cannot be undone.')">
-                                    @csrf @method('DELETE')
+                                    @csrf
+                @if(config('goldeneye.phase_iv_blog'))
+                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                    <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::BlogScope }}">
+                @endif @method('DELETE')
                                     <button type="submit" class="p-2.5 rounded-xl bg-neutral-100 border border-neutral-200 text-neutral-600 hover:text-rose-500 hover:border-rose-200 hover:shadow-lg transition-all">
                                         <i class="fa fa-eraser"></i>
                                     </button>

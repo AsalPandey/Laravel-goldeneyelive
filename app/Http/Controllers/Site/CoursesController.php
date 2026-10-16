@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Site;
 
 use App\Http\Controllers\Controller;
+use App\Models\BlogPost;
 use App\Models\Course;
 use App\Models\CourseCategory;
 use App\Models\Testimonial;
@@ -165,7 +166,7 @@ class CoursesController extends Controller
             ->orderByDesc('blog_posts.published_at')
             ->orderByDesc('blog_posts.id')
             ->limit(3)
-            ->get();
+            ->get()->filter(static fn (BlogPost $post): bool => $post->hasPresentation());
 
         $faqs = $course->faqs()
             ->where('f_a_q_s.status', 'active')

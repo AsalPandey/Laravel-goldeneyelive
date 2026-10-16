@@ -6,7 +6,7 @@
 @section('canonical_url', route('blog-detail', $post->slug))
 @section('meta_keywords', $post->meta_keywords ?? '')
 @section('aeo_summary', $post->aeo_summary ?? '')
-@section('og_image', \App\Support\PublicAsset::canonicalUrl(
+@section('og_image', $post->getRawOriginal('image_asset_id') ? $post->imageUrl(true) : \App\Support\PublicAsset::canonicalUrl(
     $post->image ?? null,
     \App\Support\PublicAsset::path(
         $settings['homepage_social_image'] ?? null,
@@ -15,7 +15,7 @@
 ))
 @if($post->image)
     @section('preload_assets')
-        <link rel="preload" as="image" href="{{ \App\Support\PublicAsset::url($post->image, 'site/img/carousel-1.png') }}" fetchpriority="high">
+        <link rel="preload" as="image" href="{{ $post->imageUrl() }}" fetchpriority="high">
     @endsection
 @endif
 @if($isPreview ?? false)
@@ -67,7 +67,7 @@
             <div class="row g-5">
                 <article class="col-lg-8">
                     @if($post->image)
-                    <img class="img-fluid w-100 rounded-xl shadow-lg mb-4" src="{{ \App\Support\PublicAsset::url($post->image ?? null, 'site/img/carousel-1.png') }}" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" alt="{{ $post->title }}" loading="eager" decoding="async" fetchpriority="high" width="1200" height="675" style="max-height: 350px; object-fit: cover;">
+                    <img class="img-fluid w-100 rounded-xl shadow-lg mb-4" src="{{ $post->imageUrl() }}" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" alt="{{ $post->title }}" loading="eager" decoding="async" fetchpriority="high" width="1200" height="675" style="max-height: 350px; object-fit: cover;">
                     @endif
 
                     <div class="d-flex mb-3 border-bottom pb-2 text-muted" style="font-size: 10px;">
@@ -120,7 +120,7 @@
                         <h2 class="mb-4 font-black uppercase tracking-tight text-brand-dark" style="font-size: 14px;">{{ $settings['recent_posts_title'] ?? 'Recent Posts' }}</h2>
                         @foreach($recentPosts as $rPost)
                         <div class="d-flex mb-3 align-items-center">
-                            <img src="{{ \App\Support\PublicAsset::url($rPost->image ?? null, 'site/img/carousel-1.png') }}" class="rounded-lg" width="50" height="50" alt="{{ $rPost->title }}" loading="lazy" decoding="async" style="width: 50px; height: 50px; object-fit: cover;">
+                            <img src="{{ $rPost->imageUrl() }}" class="rounded-lg" width="50" height="50" alt="{{ $rPost->title }}" loading="lazy" decoding="async" style="width: 50px; height: 50px; object-fit: cover;">
                             <div class="ps-3">
                                 <h3 class="mb-1" style="font-size: 12px;"><a href="{{ route('blog-detail', $rPost->slug) }}" class="text-dark hover:text-brand-gold">{{ Str::limit($rPost->title, 40) }}</a></h3>
                                 <small class="text-muted" style="font-size: 9px;">{{ $rPost->created_at->format('M d, Y') }}</small>

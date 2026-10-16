@@ -410,7 +410,7 @@
                         @foreach($helpfulBlogs as $helpfulBlog)
                             <div class="col-lg-4 col-md-6">
                                 <article class="premium-card h-100 overflow-hidden d-flex flex-column">
-                                    <img src="{{ \App\Support\PublicAsset::url($helpfulBlog->image ?? null, 'site/img/carousel-1.png') }}" alt="{{ $helpfulBlog->title }}" class="w-100 object-cover" loading="lazy" decoding="async" width="640" height="360" style="aspect-ratio: 16 / 9;">
+                                    <img src="{{ $helpfulBlog->imageUrl() }}" alt="{{ $helpfulBlog->title }}" class="w-100 object-cover" loading="lazy" decoding="async" width="640" height="360" style="aspect-ratio: 16 / 9;">
                                     <div class="p-4 d-flex flex-column flex-grow-1">
                                         @if(filled($helpfulBlog->category))
                                             <small class="text-brand-gold-accessible fw-black text-uppercase tracking-widest mb-2" style="font-size: 10px;">{{ $helpfulBlog->category }}</small>

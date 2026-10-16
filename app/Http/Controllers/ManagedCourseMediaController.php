@@ -13,7 +13,7 @@ class ManagedCourseMediaController extends Controller
      */
     public function __invoke(Request $request, string $hold, string $asset): StreamedResponse
     {
-        abort_unless(config('goldeneye.phase_iv_courses') === true, 404);
+        abort_unless(config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_blog') === true, 404);
         $audience = 'public';
         if ($request->boolean('preview')) {
             abort_unless($request->user(), 404);

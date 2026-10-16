@@ -5,14 +5,42 @@ namespace App\Http\Requests\Admin;
 use App\Models\BlogPost;
 use App\Models\SiteSetting;
 use App\Rules\PublicMediaPath;
+use App\Services\CourseMutation;
 use App\Services\SlugRedirectService;
+use App\Support\PublicAsset;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class BlogRequest extends CMSRequest
 {
+    /** @var ?array<string, mixed> */
+    private ?array $nativeReplay = null;
+
+    private bool $nativeReplayChecked = false;
+
+    /** @return ?array<string, mixed> */
+    public function replayReceipt(): ?array
+    {
+        if (! $this->nativeReplayChecked) {
+            $this->nativeReplayChecked = true;
+            $identity = $this->input('mutation_id');
+            if (config('goldeneye.phase_iv_blog') === true && is_string($identity) && Str::isUuid($identity)) {
+                $this->nativeReplay = app(CourseMutation::class)->replayCandidate($identity, 'user:'.$this->user()->getAuthIdentifier(), true);
+            }
+        }
+
+        return $this->nativeReplay;
+    }
+
     protected function prepareForValidation(): void
     {
         parent::prepareForValidation();
+        if (config('goldeneye.phase_iv_blog') === true) {
+            $this->mergeIfMissing(['mutation_id' => (string) Str::uuid(), 'mutation_scope' => CourseMutation::BlogScope]);
+            if (is_string($this->input('mutation_id'))) {
+                $this->merge(['mutation_id' => strtolower($this->input('mutation_id'))]);
+            }
+        }
 
         if ($this->has('slug') && is_string($this->input('slug'))) {
             $slug = trim($this->input('slug'));
@@ -31,7 +59,9 @@ class BlogRequest extends CMSRequest
             $blogId = $blogId->getKey();
         }
 
-        return array_merge(parent::rules(), [
+        $rules = array_merge(parent::rules(), [
+            'mutation_id' => [Rule::requiredIf(config('goldeneye.phase_iv_blog') === true), 'nullable', 'uuid'],
+            'mutation_scope' => [Rule::requiredIf(config('goldeneye.phase_iv_blog') === true), 'nullable', Rule::in([CourseMutation::BlogScope])],
             'meta_title' => ['nullable', 'string', 'max:70'],
             'meta_description' => ['nullable', 'string', 'max:160'],
             'meta_keywords' => ['nullable', 'string', 'max:500'],
@@ -80,6 +110,21 @@ class BlogRequest extends CMSRequest
                 }),
             ],
         ]);
+        if (config('goldeneye.phase_iv_blog') === true) {
+            if ($this->replayReceipt() !== null) {
+                $rules['slug'] = array_slice($rules['slug'], 0, 4);
+                $rules['courses.*'] = array_slice($rules['courses.*'], 0, 2);
+            }
+            foreach (['title', 'author', 'category', 'content', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary'] as $field) {
+                $rules[$field][] = static function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && PublicAsset::isManagedPath($value)) {
+                        $fail('Please select managed images through the image field.');
+                    }
+                };
+            }
+        }
+
+        return $rules;
     }
 
     public function messages(): array

@@ -17,6 +17,10 @@ final class CourseMutation
 {
     public const Scope = 'course/v1';
 
+    public const BlogScope = 'blog/v1';
+
+    private const BlogFields = ['title', 'slug', 'content', 'image', 'author', 'category', 'status', 'published_at', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary', 'schema_markup'];
+
     private const FIELDS = [
         'name', 'badge_text', 'slug', 'category', 'category_slug', 'category_id', 'price',
         'duration', 'instructor', 'teacher_id', 'capacity', 'description', 'course_outline',
@@ -44,13 +48,13 @@ final class CourseMutation
      *
      * @return ?array<string, mixed>
      */
-    public function completedReceipt(string $receipt, string $actor, string $action, string $payloadHash): ?array
+    public function completedReceipt(string $receipt, string $actor, string $action, string $payloadHash, bool $blog = false): ?array
     {
         $connection = null;
         $state = NativeMutationBoundary::enter();
         try {
             $connection = $this->profile->open();
-            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [self::Scope, $receipt]);
+            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog ? self::BlogScope : self::Scope, $receipt]);
             if ($row === null || $row['actor'] !== $actor || $row['action'] !== $action || $row['payload_hash'] !== $payloadHash || $row['completed_at'] === null || $row['result'] === null) {
                 return null;
             }
@@ -66,14 +70,14 @@ final class CourseMutation
      *
      * @return ?array<string, mixed>
      */
-    public function replayCandidate(string $receipt, string $actor): ?array
+    public function replayCandidate(string $receipt, string $actor, bool $blog = false): ?array
     {
         $connection = null;
         $state = NativeMutationBoundary::enter();
         try {
             $connection = $this->profile->open();
-            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [self::Scope, $receipt]);
-            if ($row === null || $row['actor'] !== $actor || $row['action'] !== 'course.save' || $row['completed_at'] === null || $row['result'] === null) {
+            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog ? self::BlogScope : self::Scope, $receipt]);
+            if ($row === null || $row['actor'] !== $actor || $row['action'] !== ($blog ? 'blog.save' : 'course.save') || $row['completed_at'] === null || $row['result'] === null) {
                 return null;
             }
 
@@ -145,8 +149,37 @@ final class CourseMutation
         return $this->mutate('faq.delete', $receipt, $actor, $faqId, [], [], null, null);
     }
 
+    /** @param array<string, string|int|bool|null> $attributes
+     * @param  ?list<int>  $courseIds
+     * @return array<string, mixed>
+     */
+    public function saveBlog(string $receipt, string $actor, ?int $blogId, array $attributes, ?array $courseIds, ?string $imageAssetId = null, ?CourseCallerContext $caller = null): array
+    {
+        return $this->mutate('blog.save', $receipt, $actor, $blogId, $attributes, $courseIds, $imageAssetId, $caller);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteBlog(string $receipt, string $actor, int $blogId, ?CourseCallerContext $caller = null): array
+    {
+        return $this->mutate('blog.delete', $receipt, $actor, $blogId, [], null, null, $caller);
+    }
+
+    /** @return array<string, mixed> */
+    public function toggleBlog(string $receipt, string $actor, int $blogId): array
+    {
+        return $this->mutate('blog.toggle', $receipt, $actor, $blogId, [], null, null, null);
+    }
+
+    /** @param list<int> $blogIds
+     * @return array<string, mixed>
+     */
+    public function syncCourseBlogs(string $receipt, string $actor, int $courseId, array $blogIds): array
+    {
+        return $this->mutate('blog.inverse', $receipt, $actor, $courseId, [], $blogIds, null, null);
+    }
+
     /** @return list<string> */
-    public function pendingCacheReceipts(): array
+    public function pendingCacheReceipts(bool $blog = false): array
     {
         $connection = null;
         $statement = null;
@@ -154,7 +187,7 @@ final class CourseMutation
         try {
             $connection = $this->profile->open();
             $statement = $connection->prepare('SELECT id FROM cms_mutations WHERE scope=? AND cache_pending=1 AND completed_at IS NOT NULL ORDER BY id LIMIT 100');
-            $statement->execute([self::Scope]);
+            $statement->execute([$blog ? self::BlogScope : self::Scope]);
 
             return $statement->fetchAll(PDO::FETCH_COLUMN);
         } finally {
@@ -165,14 +198,14 @@ final class CourseMutation
     }
 
     /** @param list<string> $receipts */
-    public function acknowledgeCache(array $receipts): void
+    public function acknowledgeCache(array $receipts, bool $blog = false): void
     {
         $connection = null;
         $state = NativeMutationBoundary::enter();
         try {
             $connection = $this->profile->open();
             foreach ($receipts as $receipt) {
-                self::statement($connection, 'UPDATE cms_mutations SET cache_pending=0 WHERE scope=? AND id=? AND completed_at IS NOT NULL', [self::Scope, $receipt]);
+                self::statement($connection, 'UPDATE cms_mutations SET cache_pending=0 WHERE scope=? AND id=? AND completed_at IS NOT NULL', [$blog ? self::BlogScope : self::Scope, $receipt]);
             }
         } finally {
             $connection = null;
@@ -193,8 +226,11 @@ final class CourseMutation
             throw new InvalidArgumentException('A stable mutation UUID and actor are required.');
         }
         $inverseFaq = in_array($action, ['faq.save', 'faq.sync', 'faq.delete'], true);
+        $blog = in_array($action, ['blog.save', 'blog.delete', 'blog.toggle', 'blog.inverse'], true);
+        $scope = $blog ? self::BlogScope : self::Scope;
+        $receiptAction = $blog ? $action : 'course.'.$action;
         foreach ($attributes as $field => $value) {
-            if (! in_array($field, $inverseFaq ? self::FaqFields : self::FIELDS, true) || (! is_scalar($value) && $value !== null) || is_float($value)) {
+            if (! in_array($field, $blog ? [...self::BlogFields, '_slug_input', '_publish_now'] : ($inverseFaq ? self::FaqFields : self::FIELDS), true) || (! is_scalar($value) && $value !== null) || is_float($value)) {
                 throw new InvalidArgumentException('Unsupported Course field or value.');
             }
             if (is_string($value) && PublicAsset::isManagedPath($value)) {
@@ -210,12 +246,22 @@ final class CourseMutation
             $faqIds = array_values(array_unique($faqIds));
             sort($faqIds);
         }
+        if ($blog && array_key_exists('_publish_now', $attributes) && ! is_bool($attributes['_publish_now'])) {
+            throw new InvalidArgumentException('The Blog publication default must be explicit boolean intent.');
+        }
         ksort($attributes);
-        $hash = hash('sha256', json_encode([self::Scope, $action, $courseId, $attributes, $faqIds, $photoAssetId], JSON_THROW_ON_ERROR));
+        $commandAttributes = $attributes;
+        if ($blog && array_key_exists('_slug_input', $attributes)) {
+            if (! is_string($attributes['_slug_input'])) {
+                throw new InvalidArgumentException('The submitted Blog slug identity must be a string.');
+            }
+            unset($commandAttributes['slug']);
+        }
+        $hash = hash('sha256', json_encode([$scope, $action, $courseId, $commandAttributes, $faqIds, $photoAssetId], JSON_THROW_ON_ERROR));
         $documentId = self::uuid();
         $incarnation = self::uuid();
         $now = gmdate('Y-m-d H:i:s');
-        $this->lastOutcome = ['state' => 'NotStarted', 'receipt' => $receipt, 'secondary' => null, 'action' => 'course.'.$action, 'payload_hash' => $hash];
+        $this->lastOutcome = ['state' => 'NotStarted', 'receipt' => $receipt, 'secondary' => null, 'action' => $receiptAction, 'payload_hash' => $hash];
         $connection = null;
         $observer = null;
         $began = false;
@@ -228,13 +274,13 @@ final class CourseMutation
                 $began = true;
             }
             try {
-                self::statement($connection, 'INSERT INTO cms_mutations (scope,id,actor,action,payload_hash,cache_pending) VALUES (?,?,?,?,?,0)', [self::Scope, $receipt, $actor, 'course.'.$action, $hash]);
+                self::statement($connection, 'INSERT INTO cms_mutations (scope,id,actor,action,payload_hash,cache_pending) VALUES (?,?,?,?,?,0)', [$scope, $receipt, $actor, $receiptAction, $hash]);
             } catch (PDOException $claimError) {
                 if ($claimError->getCode() !== '23000' || ! in_array((int) ($claimError->errorInfo[1] ?? 0), [19, 1062], true)) {
                     throw $claimError;
                 }
                 try {
-                    $existing = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?'.($this->profile->driver === 'mysql' ? ' LOCK IN SHARE MODE' : ''), [self::Scope, $receipt]);
+                    $existing = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?'.($this->profile->driver === 'mysql' ? ' LOCK IN SHARE MODE' : ''), [$scope, $receipt]);
                 } catch (Throwable $lookupError) {
                     $this->lastOutcome['secondary'] = $lookupError::class.': '.$lookupError->getMessage();
                     throw $claimError;
@@ -242,16 +288,20 @@ final class CourseMutation
                 if ($existing === null) {
                     throw $claimError;
                 }
-                if ($existing['actor'] !== $actor || $existing['action'] !== 'course.'.$action || $existing['payload_hash'] !== $hash || $existing['completed_at'] === null || $existing['result'] === null) {
+                if ($existing['actor'] !== $actor || $existing['action'] !== $receiptAction || $existing['payload_hash'] !== $hash || $existing['completed_at'] === null || $existing['result'] === null) {
                     throw new CourseMutationRejected('mutation_id', 'This form has already been used for a different save. Reload the form before saving again.');
                 }
                 $result = self::decodeResult($existing['result']);
             }
             if (! isset($result)) {
-                $result = $inverseFaq
+                $result = $action === 'blog.inverse'
+                    ? $this->writeCourseBlogs($connection, $courseId, $faqIds ?? [], $now)
+                    : ($blog
+                    ? $this->writeBlog($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now)
+                    : ($inverseFaq
                     ? $this->writeFaq($connection, $action, $courseId, $attributes, $faqIds ?? [], $now)
-                    : $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now);
-                self::statement($connection, 'UPDATE cms_mutations SET result=?,completed_at=?,cache_pending=1 WHERE scope=? AND id=?', [json_encode($result, JSON_THROW_ON_ERROR), $now, self::Scope, $receipt]);
+                    : $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now)));
+                self::statement($connection, 'UPDATE cms_mutations SET result=?,completed_at=?,cache_pending=1 WHERE scope=? AND id=?', [json_encode($result, JSON_THROW_ON_ERROR), $now, $scope, $receipt]);
             }
             if ($caller === null) {
                 $commitAttempted = true;
@@ -276,8 +326,8 @@ final class CourseMutation
             if ($commitAttempted) {
                 try {
                     $observer = $this->profile->open();
-                    $observed = self::row($observer, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [self::Scope, $receipt]);
-                    if ($observed !== null && $observed['actor'] === $actor && $observed['action'] === 'course.'.$action && $observed['payload_hash'] === $hash && $observed['completed_at'] !== null && $observed['result'] !== null) {
+                    $observed = self::row($observer, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$scope, $receipt]);
+                    if ($observed !== null && $observed['actor'] === $actor && $observed['action'] === $receiptAction && $observed['payload_hash'] === $hash && $observed['completed_at'] !== null && $observed['result'] !== null) {
                         $this->lastOutcome['state'] = 'CommittedAcknowledgementFailure';
                     }
                 } catch (Throwable $observationError) {
@@ -346,6 +396,141 @@ final class CourseMutation
 
         return ['id' => $faqId, 'document_id' => null, 'state' => 'Provisional', 'entity' => 'faq',
             'pivots' => ['attached' => array_values(array_diff($desired, $current)), 'detached' => array_values(array_diff($current, $desired)), 'updated' => []]];
+    }
+
+    /** @param list<int> $blogIds
+     * @return array<string, mixed>
+     */
+    private function writeCourseBlogs(PDO $connection, int $courseId, array $blogIds, string $now): array
+    {
+        $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
+        $course = self::row($connection, 'SELECT status FROM courses WHERE id=?'.$lock, [$courseId]);
+        if ($course === null) {
+            throw new CourseMutationRejected('course', 'The Course no longer exists.');
+        }
+        $current = self::ids($connection, 'SELECT blog_id FROM blog_course WHERE course_id=?'.$lock, [$courseId]);
+        if ($course['status'] !== 'active' && array_diff($blogIds, $current) !== []) {
+            throw new CourseMutationRejected('courses', 'New Course selections must refer to an active Course.');
+        }
+        $affected = array_values(array_unique([...$current, ...$blogIds]));
+        sort($affected);
+        foreach ($affected as $blogId) {
+            $selection = self::ids($connection, 'SELECT course_id FROM blog_course WHERE blog_id=?', [$blogId]);
+            $selection = array_values(array_diff($selection, [$courseId]));
+            if (in_array($blogId, $blogIds, true)) {
+                $selection[] = $courseId;
+            }
+            sort($selection);
+            $this->writeBlog($connection, 'blog.save', $blogId, [], $selection, null, self::uuid(), self::uuid(), $now);
+        }
+
+        return ['id' => $courseId, 'document_id' => null, 'state' => 'Provisional', 'entity' => 'blog-course',
+            'pivots' => ['attached' => array_values(array_diff($blogIds, $current)), 'detached' => array_values(array_diff($current, $blogIds)), 'updated' => []]];
+    }
+
+    /**
+     * Blog parent, history, complete Course selection and immutable image authority share one root.
+     * Transport-only _slug_input and _publish_now bind CMS intent before server defaults.
+     *
+     * @param  array<string, string|int|bool|null>  $attributes
+     * @param  ?list<int>  $courseIds
+     * @return array<string, mixed>
+     */
+    private function writeBlog(PDO $connection, string $action, ?int $blogId, array $attributes, ?array $courseIds, ?string $imageAssetId, string $documentId, string $incarnation, string $now): array
+    {
+        $slugInput = $attributes['_slug_input'] ?? null;
+        $publishNow = $attributes['_publish_now'] ?? false;
+        unset($attributes['_slug_input'], $attributes['_publish_now']);
+        $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
+        $old = $blogId === null ? null : self::row($connection, 'SELECT * FROM blog_posts WHERE id=?'.$lock, [$blogId]);
+        if ($blogId !== null && $old === null) {
+            throw new CourseMutationRejected('blog', 'The article no longer exists.');
+        }
+        if ($action === 'blog.delete') {
+            self::statement($connection, 'DELETE FROM slug_redirects WHERE redirectable_type=? AND redirectable_id=?', ['App\\Models\\BlogPost', $blogId]);
+            self::statement($connection, 'DELETE FROM blog_course WHERE blog_id=?', [$blogId]);
+            self::statement($connection, 'DELETE FROM blog_posts WHERE id=?', [$blogId]);
+
+            return ['id' => $blogId, 'document_id' => null, 'state' => 'Provisional'];
+        }
+        if ($action === 'blog.toggle') {
+            $attributes['status'] = $old['status'] === 'published' ? 'draft' : 'published';
+        }
+        if ($imageAssetId !== null) {
+            $asset = self::row($connection, 'SELECT object_key FROM cms_media_assets WHERE id=? AND state=?'.$lock, [$imageAssetId, 'Ready']);
+            if ($asset === null) {
+                throw new CourseMutationRejected('image', 'The uploaded image is no longer available. Please select it again.');
+            }
+            $attributes['image'] = 'cms-managed/'.$asset['object_key'];
+        } elseif ($old !== null && ! array_key_exists('image', $attributes)) {
+            $imageAssetId = $old['image_asset_id'];
+        }
+        $data = $old === null ? $attributes : array_replace(array_intersect_key($old, array_flip(self::BlogFields)), $attributes);
+        $data += ['status' => 'draft', 'image' => null, 'published_at' => null];
+        if (! in_array($data['status'], ['draft', 'published'], true)) {
+            throw new CourseMutationRejected('status', 'Choose draft or published.');
+        }
+        if (($action === 'blog.toggle' || $publishNow) && $data['status'] === 'published' && $data['published_at'] === null) {
+            $data['published_at'] = $now;
+        }
+        if (! is_string($data['slug'] ?? null) || ! preg_match('/\A[a-zA-Z0-9_-]+\z/D', $data['slug'])) {
+            throw new CourseMutationRejected('slug', 'Choose a valid article URL slug.');
+        }
+        $conflictingHistory = self::row($connection, 'SELECT redirectable_id FROM slug_redirects WHERE redirectable_type=? AND old_slug=?'.$lock, ['App\\Models\\BlogPost', $data['slug']]);
+        if ($conflictingHistory !== null && (int) $conflictingHistory['redirectable_id'] !== $blogId) {
+            throw new CourseMutationRejected('slug', 'This URL slug has already been used by another article.');
+        }
+        $conflictingPost = self::row($connection, 'SELECT id FROM blog_posts WHERE slug=?'.$lock, [$data['slug']]);
+        if ($conflictingPost !== null && (int) $conflictingPost['id'] !== $blogId) {
+            throw new CourseMutationRejected('slug', 'This URL slug is already used by another article.');
+        }
+        $data['owner_incarnation'] = $old['owner_incarnation'] ?? $incarnation;
+        $data['content_revision'] = ($old['content_revision'] ?? 0) + 1;
+        $data['image_asset_id'] = $imageAssetId;
+        $data['updated_at'] = $now;
+        $data['created_at'] = $old['created_at'] ?? $now;
+        if ($old === null) {
+            self::insert($connection, 'blog_posts', $data);
+            $blogId = (int) $connection->lastInsertId();
+        } else {
+            self::update($connection, 'blog_posts', $data, $blogId);
+            if ($old['slug'] !== $data['slug']) {
+                self::statement($connection, 'DELETE FROM slug_redirects WHERE redirectable_type=? AND old_slug=? AND redirectable_id=?', ['App\\Models\\BlogPost', $data['slug'], $blogId]);
+                self::statement($connection, 'INSERT INTO slug_redirects (redirectable_type,redirectable_id,old_slug,created_at,updated_at) VALUES (?,?,?,?,?)', ['App\\Models\\BlogPost', $blogId, $old['slug'], $now, $now]);
+            }
+        }
+        $current = self::ids($connection, 'SELECT course_id FROM blog_course WHERE blog_id=?'.$lock, [$blogId]);
+        $changes = ['attached' => [], 'detached' => [], 'updated' => []];
+        if ($courseIds !== null) {
+            foreach ($courseIds as $courseId) {
+                $course = self::row($connection, 'SELECT status FROM courses WHERE id=?'.$lock, [$courseId]);
+                if ($course === null || ($course['status'] !== 'active' && ! in_array($courseId, $current, true))) {
+                    throw new CourseMutationRejected('courses', 'New Course selections must refer to an active Course.');
+                }
+            }
+            $changes['attached'] = array_values(array_diff($courseIds, $current));
+            $changes['detached'] = array_values(array_diff($current, $courseIds));
+            self::statement($connection, 'DELETE FROM blog_course WHERE blog_id=?', [$blogId]);
+            foreach ($courseIds as $courseId) {
+                self::statement($connection, 'INSERT INTO blog_course (blog_id,course_id) VALUES (?,?)', [$blogId, $courseId]);
+            }
+        }
+        $payload = json_encode(array_intersect_key($data, array_flip(self::BlogFields)), JSON_THROW_ON_ERROR);
+        $manifest = $imageAssetId === null ? [] : [['asset' => $imageAssetId, 'slot' => 'image']];
+        self::insert($connection, 'cms_content_documents', [
+            'id' => $documentId, 'state' => 'Ready', 'owner_type' => 'blog', 'owner_key' => (string) $blogId,
+            'owner_incarnation' => $data['owner_incarnation'], 'revision' => $data['content_revision'],
+            'coverage_version' => 1, 'payload' => $payload, 'payload_hash' => hash('sha256', $payload),
+            'manifest_hash' => hash('sha256', json_encode($manifest, JSON_THROW_ON_ERROR)),
+        ]);
+        self::statement($connection, 'INSERT INTO cms_document_admissions (document_id) VALUES (?)', [$documentId]);
+        if ($imageAssetId !== null) {
+            self::statement($connection, 'INSERT INTO cms_media_references (document_id,asset_id,slot) VALUES (?,?,?)', [$documentId, $imageAssetId, 'image']);
+        }
+        self::statement($connection, 'UPDATE blog_posts SET current_document_id=? WHERE id=?', [$documentId, $blogId]);
+
+        return ['id' => $blogId, 'document_id' => $documentId, 'state' => 'Provisional',
+            'attributes' => $data + ['id' => $blogId, 'current_document_id' => $documentId], 'pivots' => $changes, 'slug_input' => $slugInput];
     }
 
     /** @param list<int> $values

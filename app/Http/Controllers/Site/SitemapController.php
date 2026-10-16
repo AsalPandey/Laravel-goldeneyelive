@@ -66,7 +66,7 @@ class SitemapController extends Controller
 
             return view('site.sitemap', compact('entries'))->render();
         };
-        $xml = cache()->remember(
+        $xml = config('goldeneye.phase_iv_blog') === true ? $renderSitemap() : cache()->remember(
             $cacheKey,
             PublicSiteCache::secondsUntilSitemapTransition(),
             $renderSitemap

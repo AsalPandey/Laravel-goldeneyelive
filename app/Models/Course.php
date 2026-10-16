@@ -315,6 +315,9 @@ class Course extends Model
     /** @param array<string, mixed> $attributes */
     public function newPivot(Model $parent, array $attributes, mixed $table, mixed $exists, mixed $using = null): Pivot
     {
+        if (config('goldeneye.phase_iv_blog') === true && $table === 'blog_course') {
+            $using = ReadOnlyCourseFaqPivot::class;
+        }
         if (config('goldeneye.phase_iv_courses') === true && $table === 'course_faq') {
             $using = ReadOnlyCourseFaqPivot::class;
         }
@@ -350,6 +353,13 @@ class Course extends Model
 
     public function blogs(): BelongsToMany
     {
+        if (config('goldeneye.phase_iv_blog') === true) {
+            $related = new BlogPost;
+            $related->setConnection($this->getConnectionName());
+
+            return new ManagedCourseRelations($related->newQuery()->forBlogAssociation(), $this, 'blog_course', 'course_id', 'blog_id', 'id', 'id', 'blogs');
+        }
+
         return $this->belongsToMany(BlogPost::class, 'blog_course', 'course_id', 'blog_id');
     }
 

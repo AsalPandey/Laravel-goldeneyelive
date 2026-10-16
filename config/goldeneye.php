@@ -6,6 +6,8 @@ return [
 
     'phase_iv_courses' => env('GOLDENEYE_PHASE_IV_COURSES', false),
 
+    'phase_iv_blog' => env('GOLDENEYE_PHASE_IV_BLOG', false),
+
     'permanent_admin_emails' => [
         'asal.pandey@goldeneye.edu.np',
         'admin@goldeneye.edu.np',

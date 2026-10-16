@@ -53,7 +53,7 @@
                 <div class="col-lg-4 col-md-6 wow fadeInUp" data-wow-delay="0.1s">
                     <div class="premium-card p-0 h-100 d-flex flex-column group">
                         <div class="position-relative overflow-hidden" style="height: 180px;">
-                            <img class="img-fluid w-100 h-100 object-cover authentic-vibe" src="{{ \App\Support\PublicAsset::url($post->image ?? null, 'site/img/carousel-1.png') }}" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" alt="{{ $post->title }}" loading="lazy" decoding="async" width="640" height="360">
+                            <img class="img-fluid w-100 h-100 object-cover authentic-vibe" src="{{ $post->imageUrl() }}" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" alt="{{ $post->title }}" loading="lazy" decoding="async" width="640" height="360">
                             <div class="position-absolute top-2 left-2 z-10">
                                 <span class="bg-brand-gold text-brand-dark text-[8px] font-black uppercase px-2 py-1 rounded-full shadow-lg tracking-widest">
                                     {{ $post->category ?? 'Insights' }}
