@@ -170,7 +170,11 @@ final class CourseMutation
         return $this->mutate('blog.toggle', $receipt, $actor, $blogId, [], null, null, null);
     }
 
-    /** @param list<int> $blogIds
+    /**
+     * Lock Blog owners in ascending order before Course rows, then derive current selections.
+     * A newly discovered owner conflicts instead of acquiring a Blog lock after Course locks.
+     *
+     * @param  list<int>  $blogIds
      * @return array<string, mixed>
      */
     public function syncCourseBlogs(string $receipt, string $actor, int $courseId, array $blogIds): array
@@ -404,11 +408,37 @@ final class CourseMutation
     private function writeCourseBlogs(PDO $connection, int $courseId, array $blogIds, string $now): array
     {
         $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
-        $course = self::row($connection, 'SELECT status FROM courses WHERE id=?'.$lock, [$courseId]);
+        $course = self::row($connection, 'SELECT status FROM courses WHERE id=?', [$courseId]);
         if ($course === null) {
             throw new CourseMutationRejected('course', 'The Course no longer exists.');
         }
-        $current = self::ids($connection, 'SELECT blog_id FROM blog_course WHERE course_id=?'.$lock, [$courseId]);
+        $current = self::ids($connection, 'SELECT blog_id FROM blog_course WHERE course_id=?', [$courseId]);
+        $affected = array_values(array_unique([...$current, ...$blogIds]));
+        sort($affected);
+        foreach ($affected as $blogId) {
+            if (self::row($connection, 'SELECT * FROM blog_posts WHERE id=?'.$lock, [$blogId]) === null) {
+                throw new CourseMutationRejected('blog', 'The article no longer exists.');
+            }
+        }
+        $courseIds = [$courseId];
+        foreach ($affected as $blogId) {
+            $courseIds = [...$courseIds, ...self::ids($connection, 'SELECT course_id FROM blog_course WHERE blog_id=?', [$blogId])];
+        }
+        $courseIds = array_values(array_unique($courseIds));
+        sort($courseIds);
+        foreach ($courseIds as $selectedCourseId) {
+            $selectedCourse = self::row($connection, 'SELECT status FROM courses WHERE id=?'.$lock, [$selectedCourseId]);
+            if ($selectedCourseId === $courseId) {
+                $course = $selectedCourse;
+            }
+        }
+        if ($course === null) {
+            throw new CourseMutationRejected('course', 'The Course no longer exists.');
+        }
+        $current = self::ids($connection, 'SELECT blog_id FROM blog_course WHERE course_id=?', [$courseId]);
+        if (array_diff($current, $affected) !== []) {
+            throw new CourseMutationRejected('blogs', 'The Blog selection changed concurrently. Reload it before saving again.');
+        }
         if ($course['status'] !== 'active' && array_diff($blogIds, $current) !== []) {
             throw new CourseMutationRejected('courses', 'New Course selections must refer to an active Course.');
         }
@@ -499,7 +529,7 @@ final class CourseMutation
                 self::statement($connection, 'INSERT INTO slug_redirects (redirectable_type,redirectable_id,old_slug,created_at,updated_at) VALUES (?,?,?,?,?)', ['App\\Models\\BlogPost', $blogId, $old['slug'], $now, $now]);
             }
         }
-        $current = self::ids($connection, 'SELECT course_id FROM blog_course WHERE blog_id=?'.$lock, [$blogId]);
+        $current = self::ids($connection, 'SELECT course_id FROM blog_course WHERE blog_id=?', [$blogId]);
         $changes = ['attached' => [], 'detached' => [], 'updated' => []];
         if ($courseIds !== null) {
             foreach ($courseIds as $courseId) {
