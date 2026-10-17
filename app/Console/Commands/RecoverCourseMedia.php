@@ -17,7 +17,7 @@ class RecoverCourseMedia extends Command
      */
     public function handle(): int
     {
-        if (config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_blog') !== true) {
+        if (config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_blog') !== true && config('goldeneye.phase_iv_categories') !== true) {
             $this->error('The Phase IV Course implementation is not enabled.');
 
             return self::FAILURE;
@@ -26,9 +26,10 @@ class RecoverCourseMedia extends Command
         $media = app(ManagedCourseMedia::class);
         $cacheResult = $cache->flush();
         $blogCacheResult = config('goldeneye.phase_iv_blog') === true ? $cache->flush(true) : null;
+        $categoryCacheResult = config('goldeneye.phase_iv_categories') === true ? $cache->flush('category') : null;
         $mediaResult = $media->collect((int) $this->option('limit'));
-        $this->line(json_encode(['cache' => $cacheResult, 'media' => $mediaResult, ...($blogCacheResult === null ? [] : ['blog_cache' => $blogCacheResult])], JSON_THROW_ON_ERROR));
+        $this->line(json_encode(['category_cache' => $categoryCacheResult, 'cache' => $cacheResult, 'media' => $mediaResult, ...($blogCacheResult === null ? [] : ['blog_cache' => $blogCacheResult])], JSON_THROW_ON_ERROR));
 
-        return $cacheResult['pending'] || ($blogCacheResult['pending'] ?? false) || $mediaResult['failed'] ? self::FAILURE : self::SUCCESS;
+        return ($categoryCacheResult['pending'] ?? false) || $cacheResult['pending'] || ($blogCacheResult['pending'] ?? false) || $mediaResult['failed'] ? self::FAILURE : self::SUCCESS;
     }
 }

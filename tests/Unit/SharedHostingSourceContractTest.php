@@ -29,9 +29,9 @@ final class SharedHostingSourceContractTest extends TestCase
     public function test_mutation_and_media_capabilities_keep_the_reviewed_finite_public_surface(): void
     {
         $surfaces = [
-            CourseMutation::class => ['__construct', 'profileIdentity', 'completedReceipt', 'replayCandidate', 'save', 'delete', 'toggle', 'syncFaqs', 'saveFaq', 'syncFaqCourses', 'deleteFaq', 'saveBlog', 'deleteBlog', 'toggleBlog', 'syncCourseBlogs', 'pendingCacheReceipts', 'acknowledgeCache'],
+            CourseMutation::class => ['__construct', 'profileIdentity', 'completedReceipt', 'replayCandidate', 'save', 'delete', 'toggle', 'syncFaqs', 'saveFaq', 'syncFaqCourses', 'deleteFaq', 'saveBlog', 'deleteBlog', 'toggleBlog', 'syncCourseBlogs', 'saveCategory', 'deleteCategory', 'toggleCategory', 'pendingCacheReceipts', 'acknowledgeCache'],
             ManagedCourseMedia::class => ['__construct', 'replayImage', 'stage', 'snapshot', 'heldFile', 'openHeldImage', 'collect'],
-            CourseCallerContext::class => ['enroll', 'begin', 'commit', 'rollBack', 'borrow', 'save', 'delete', 'saveBlog', 'deleteBlog', 'releaseAfterDisposition', 'disposeConnection'],
+            CourseCallerContext::class => ['enroll', 'begin', 'commit', 'rollBack', 'borrow', 'save', 'delete', 'saveBlog', 'deleteBlog', 'saveCategory', 'deleteCategory', 'releaseAfterDisposition', 'disposeConnection'],
         ];
         foreach ($surfaces as $class => $expected) {
             $reflection = new ReflectionClass($class);

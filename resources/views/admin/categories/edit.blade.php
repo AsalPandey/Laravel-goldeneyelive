@@ -13,6 +13,10 @@
         <div class="bg-white rounded-3xl border border-neutral-100 shadow-xl overflow-hidden">
             <form action="{{ route('admin.categories.update', $category->id) }}" method="POST" enctype="multipart/form-data" class="p-10">
                 @csrf
+                @if(config('goldeneye.phase_iv_categories') === true)
+                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                    <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::CategoryScope }}">
+                @endif
                 @method('PUT')
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <!-- Basic Information -->
@@ -65,7 +69,7 @@
                             <h3 class="text-xs font-black uppercase tracking-widest text-neutral-400">Category Visual</h3>
                             <div class="flex items-start gap-6">
                                 <div class="w-32 h-32 rounded-2xl bg-white border border-neutral-100 overflow-hidden shadow-inner flex-shrink-0">
-                                    <img id="cat_preview" src="{{ asset($category->image ?? 'site/img/cat-1.jpg') }}" class="w-full h-full object-cover">
+                                    <img id="cat_preview" src="{{ $category->imageUrl() }}" class="w-full h-full object-cover">
                                 </div>
                                 <div class="flex-1 space-y-3">
                                     <div class="space-y-1">
@@ -75,7 +79,7 @@
                                     <div class="space-y-1">
                                         <span class="text-[9px] font-black uppercase text-neutral-400">Option B: Use Library Path</span>
                                         <div class="flex gap-2">
-                                            <input type="text" name="image_path" id="cat_image_path" value="{{ old('image_path', $category->image) }}" class="flex-1 px-3 py-2 rounded-lg border-neutral-100 bg-white text-[10px] font-mono" placeholder="site/img/cat-1.jpg">
+                                            <input type="text" name="image_path" id="cat_image_path" value="{{ old('image_path', $category->getRawOriginal('image_asset_id') ? '' : $category->image) }}" class="flex-1 px-3 py-2 rounded-lg border-neutral-100 bg-white text-[10px] font-mono" placeholder="site/img/cat-1.jpg">
                                             <button type="button" onclick="openMediaVault('image_path', 'cat_preview')" class="px-3 py-2 bg-brand-dark text-brand-gold text-[9px] font-black uppercase rounded-lg hover:bg-brand-gold hover:text-brand-dark transition-all">Pick</button>
                                         </div>
                                         @error('image_path') <p class="text-rose-500 text-[10px] font-bold mt-1 uppercase">{{ $message }}</p> @enderror

@@ -44,7 +44,7 @@
                         <td class="px-6 py-5">
                             <div class="h-12 w-16 bg-neutral-100 rounded-lg overflow-hidden border border-neutral-100 shadow-sm relative group">
                                 <img class="h-full w-full object-cover group-hover:scale-110 transition-transform" 
-                                     src="{{ asset($category->image ?? 'site/img/cat-1.jpg') }}" 
+                                     src="{{ $category->imageUrl() }}"
                                      onerror="this.src='{{ asset('site/img/cat-1.jpg') }}'"
                                      alt="{{ $category->name }}">
                             </div>
@@ -80,7 +80,11 @@
                         <td class="px-6 py-5 text-center">
                             @role('Admin')
                             <form action="{{ route('admin.categories.toggle-status', $category->id) }}" method="POST">
-                                @csrf @method('PATCH')
+                                @csrf
+                @if(config('goldeneye.phase_iv_categories') === true)
+                    <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                    <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::CategoryScope }}">
+                @endif @method('PATCH')
                                 <button type="submit" class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black tracking-tight uppercase transition-all shadow-sm border {{ $category->status === 'active' ? 'bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-100' : 'bg-rose-50 text-rose-700 border-rose-100 hover:bg-rose-100' }}">
                                     <div class="h-1.5 w-1.5 rounded-circle {{ $category->status === 'active' ? 'bg-emerald-500' : 'bg-rose-500 animate-pulse' }}"></div>
                                     {{ $category->status }}
@@ -99,7 +103,11 @@
                                 @endrole
                                 @role('Admin')
                                 <form action="{{ route('admin.categories.destroy', $category->id) }}" method="POST" onsubmit="return confirm('Permanently delete this category? This cannot be undone.')">
-                                    @csrf @method('DELETE')
+                                    @csrf
+                @if(config('goldeneye.phase_iv_categories') === true)
+                    <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                    <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::CategoryScope }}">
+                @endif @method('DELETE')
                                     <button type="submit" class="p-2.5 rounded-xl bg-neutral-100 border border-neutral-200 text-neutral-600 hover:text-red-500 hover:border-red-200 hover:shadow-lg transition-all {{ $category->total_courses_count > 0 ? 'opacity-30 cursor-not-allowed' : '' }}" title="Delete Category" aria-label="Delete {{ $category->name }}" {{ $category->total_courses_count > 0 ? 'disabled' : '' }}>
                                         <i class="fa fa-trash-alt text-xs"></i>
                                     </button>

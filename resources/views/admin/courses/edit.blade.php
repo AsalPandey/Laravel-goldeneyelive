@@ -11,7 +11,7 @@
         <div class="rounded-xl border border-neutral-200 bg-white p-8 shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
             <form action="{{ route('admin.courses.update', $course->id) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
                 @csrf
-                @if(config('goldeneye.phase_iv_courses') === true)
+                @if((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true))
                     <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
                     <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::Scope }}">
                 @endif

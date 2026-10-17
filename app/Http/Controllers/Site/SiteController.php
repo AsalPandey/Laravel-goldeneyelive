@@ -39,9 +39,13 @@ class SiteController extends Controller
                 ->map(fn (array $item): object => json_decode(json_encode($item), false, 512, JSON_THROW_ON_ERROR)))
             ->all();
 
-        if (config('goldeneye.phase_iv_courses') === true) {
+        if (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true) {
             $viewData['courses'] = Course::publiclyVisible()->salesOrdered()->limit(6)->get()
                 ->filter(static fn (Course $course): bool => $course->hasPresentation());
+        }
+        if (config('goldeneye.phase_iv_categories') === true) {
+            $viewData['categories'] = CourseCategory::publiclyVisible()->withCount(['courses' => fn ($query) => $query->publiclyVisible()])
+                ->orderBy('order_priority')->get()->filter(static fn (CourseCategory $category): bool => $category->hasPresentation());
         }
         if (config('goldeneye.phase_iv_blog') === true) {
             $viewData['posts'] = BlogPost::publiclyVisible()->latest('published_at')->limit(3)->get()
@@ -149,7 +153,7 @@ class SiteController extends Controller
                     $query->publiclyVisible();
                 }])
                 ->orderBy('order_priority', 'asc')
-                ->get(),
+                ->get()->filter(static fn (CourseCategory $category): bool => $category->hasPresentation()),
             'catalogueCourses' => Course::publiclyVisible()
                 ->with('courseCategory')
                 ->salesOrdered()

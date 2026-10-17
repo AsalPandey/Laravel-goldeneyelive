@@ -42,7 +42,7 @@ class CoursesController extends Controller
                 $query->publiclyVisible();
             }])
             ->orderBy('order_priority', 'asc')
-            ->get();
+            ->get()->filter(static fn (CourseCategory $category): bool => $category->hasPresentation());
 
         $activeCategoryName = $categorySlug
             ? CourseCategory::where('slug', $categorySlug)->where('status', 'active')->value('name')

@@ -66,7 +66,7 @@
                     <div class="col-lg-4 col-md-6 wow zoomIn">
                         <a class="premium-card p-0 group block overflow-hidden rounded-xl shadow-lg hover:shadow-brand-gold/10 transition-all border border-zinc-100" href="{{ route('course-category', $category->slug) }}">
                             <div class="relative overflow-hidden h-64">
-                                <img class="img-fluid w-100 h-100 object-cover transition-all duration-700 group-hover:scale-110" src="{{ \App\Support\PublicAsset::url($category->image ?? null, 'site/img/cat-1.jpg') }}" alt="{{ $category->name }}">
+                                <img class="img-fluid w-100 h-100 object-cover transition-all duration-700 group-hover:scale-110" src="{{ $category->imageUrl() }}" alt="{{ $category->name }}">
                                 <div class="absolute inset-0 bg-gradient-to-t from-brand-dark/90 via-brand-dark/30 to-transparent flex flex-column justify-end p-5 text-start">
                                     <h5 class="text-white fw-black mb-1 uppercase tracking-tight" style="font-size: 16px;">{{ $category->name }}</h5>
                                     <div class="flex items-center justify-between">

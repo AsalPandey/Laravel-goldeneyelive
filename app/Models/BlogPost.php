@@ -355,7 +355,7 @@ class BlogPost extends Model
 
     public function courses(): BelongsToMany
     {
-        if (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_blog') === true) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true) || config('goldeneye.phase_iv_blog') === true) {
             $related = new Course;
             if (config('goldeneye.phase_iv_blog') === true) {
                 $related->setConnection($this->getConnectionName());

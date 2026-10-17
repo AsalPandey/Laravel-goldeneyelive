@@ -41,6 +41,12 @@ class ReleaseContainment
             return false;
         }
         [$controller, $method] = explode('@', $action, 2);
+        if ($controller === CourseCategoryController::class && config('goldeneye.phase_iv_categories') === true) {
+            return false;
+        }
+        if ($controller === CourseCategoryController::class && $method === 'toggleStatus') {
+            return $request->method() === 'PATCH';
+        }
         if ($controller === BlogController::class && config('goldeneye.phase_iv_blog') === true) {
             return false;
         }
@@ -80,7 +86,8 @@ class ReleaseContainment
     /** Only audited inputs and the exact existing media reference may enter this path. */
     private function courseUpdateChangesMedia(Request $request, mixed $id): bool
     {
-        if ($request->allFiles() !== [] || array_diff(array_keys($request->input()), self::COURSE_CONTENT_INPUTS) !== []) {
+        $allowed = config('goldeneye.phase_iv_categories') === true ? [...self::COURSE_CONTENT_INPUTS, 'mutation_id', 'mutation_scope'] : self::COURSE_CONTENT_INPUTS;
+        if ($request->allFiles() !== [] || array_diff(array_keys($request->input()), $allowed) !== []) {
             return true;
         }
         if ($request->input('photo') !== null && $request->input('photo') !== '') {
@@ -91,6 +98,9 @@ class ReleaseContainment
         }
         if (! is_int($id) && ! is_string($id)) {
             return true;
+        }
+        if (config('goldeneye.phase_iv_categories') === true && blank($request->input('photo_path'))) {
+            return false;
         }
         $course = Course::query()->select(['id', 'photo'])->find($id);
 

@@ -88,6 +88,11 @@ class SettingsServiceProvider extends ServiceProvider
                 ];
             });
 
+            if (config('goldeneye.phase_iv_categories') === true) {
+                $viewData['activeCategories'] = CourseCategory::publiclyVisible()->withCount(['courses' => fn ($query) => $query->publiclyVisible()])
+                    ->orderBy('order_priority')->get()->filter(static fn (CourseCategory $category): bool => $category->hasPresentation())->toArray();
+            }
+
             $viewDataToShare = [
                 'settings' => $viewData['settings'] ?? [],
                 'footerFaqs' => collect($viewData['footerFaqs'] ?? [])->map(fn ($item) => (object) $item),

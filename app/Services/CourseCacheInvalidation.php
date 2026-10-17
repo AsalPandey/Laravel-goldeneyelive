@@ -12,7 +12,7 @@ final class CourseCacheInvalidation
     public function __construct(private readonly CourseMutation $mutation) {}
 
     /** @return array{completed: int, pending: bool, error: ?string} */
-    public function flush(bool $blog = false): array
+    public function flush(bool|string $blog = false): array
     {
         if (NativeMutationBoundary::active()) {
             throw new LogicException('Public cache effects must wait for the entire caller root disposition.');

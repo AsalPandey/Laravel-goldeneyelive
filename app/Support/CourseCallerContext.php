@@ -134,6 +134,20 @@ final class CourseCallerContext
         return $this->applyCourse($mutation, true, $receipt, $actor, $blogId, [], null, null, true);
     }
 
+    /** @param array<string, string|int|bool|null> $attributes
+     * @return array<string, mixed>
+     */
+    public function saveCategory(CourseMutation $mutation, string $receipt, string $actor, ?int $categoryId, array $attributes, ?string $imageAssetId = null): array
+    {
+        return $this->applyCourse($mutation, false, $receipt, $actor, $categoryId, $attributes, null, $imageAssetId, 'category');
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteCategory(CourseMutation $mutation, string $receipt, string $actor, int $categoryId): array
+    {
+        return $this->applyCourse($mutation, true, $receipt, $actor, $categoryId, [], null, null, 'category');
+    }
+
     /**
      * Caller-owned savepoint disposition surrounds the child; it never completes the caller root.
      *
@@ -141,7 +155,7 @@ final class CourseCallerContext
      * @param  ?list<int>  $faqIds
      * @return array{id: int, document_id: ?string, state: string}
      */
-    private function applyCourse(CourseMutation $mutation, bool $delete, string $receipt, string $actor, ?int $courseId, array $attributes, ?array $faqIds, ?string $photoAssetId, bool $blog = false): array
+    private function applyCourse(CourseMutation $mutation, bool $delete, string $receipt, string $actor, ?int $courseId, array $attributes, ?array $faqIds, ?string $photoAssetId, bool|string $blog = false): array
     {
         if ($this->released || $this->phase !== 'Active' || $this->childActive || $mutation->profileIdentity() !== $this->profileIdentity) {
             throw new LogicException('The caller context is released or already executing a child.');
@@ -158,11 +172,13 @@ final class CourseCallerContext
         }
         $this->childActive = true;
         try {
-            $result = $blog
+            $result = $blog === 'category'
+                ? ($delete ? $mutation->deleteCategory($receipt, $actor, $courseId, $this) : $mutation->saveCategory($receipt, $actor, $courseId, $attributes, $photoAssetId, $this))
+                : ($blog
                 ? ($delete ? $mutation->deleteBlog($receipt, $actor, $courseId, $this) : $mutation->saveBlog($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this))
                 : ($delete
                 ? $mutation->delete($receipt, $actor, $courseId, $this)
-                : $mutation->save($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this));
+                : $mutation->save($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this)));
         } catch (Throwable $primary) {
             $state = NativeMutationBoundary::enter();
             try {

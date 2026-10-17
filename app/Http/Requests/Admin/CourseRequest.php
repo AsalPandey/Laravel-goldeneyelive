@@ -24,7 +24,7 @@ class CourseRequest extends CMSRequest
         if (! $this->nativeReplayChecked) {
             $this->nativeReplayChecked = true;
             $identity = $this->input('mutation_id');
-            if (config('goldeneye.phase_iv_courses') === true && $this->input('mutation_scope') === CourseMutation::Scope && is_string($identity) && Str::isUuid($identity)) {
+            if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true) && $this->input('mutation_scope') === CourseMutation::Scope && is_string($identity) && Str::isUuid($identity)) {
                 $this->nativeReplay = app(CourseMutation::class)->replayCandidate($identity, 'user:'.$this->user()->getAuthIdentifier());
             }
         }
@@ -60,8 +60,8 @@ class CourseRequest extends CMSRequest
         }
 
         $rules = array_merge(parent::rules(), [
-            'mutation_id' => [Rule::requiredIf(config('goldeneye.phase_iv_courses') === true), 'nullable', 'uuid'],
-            'mutation_scope' => [Rule::requiredIf(config('goldeneye.phase_iv_courses') === true), 'nullable', Rule::in([CourseMutation::Scope])],
+            'mutation_id' => [Rule::requiredIf((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true)), 'nullable', 'uuid'],
+            'mutation_scope' => [Rule::requiredIf((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true)), 'nullable', Rule::in([CourseMutation::Scope])],
             'meta_title' => ['nullable', 'string', 'max:70'],
             'meta_description' => ['nullable', 'string', 'max:500'],
             'meta_keywords' => ['nullable', 'string', 'max:500'],
@@ -119,7 +119,7 @@ class CourseRequest extends CMSRequest
                 }),
             ],
         ]);
-        if (config('goldeneye.phase_iv_courses') === true) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true)) {
             if ($this->replayReceipt() !== null) {
                 $rules['slug'] = array_slice($rules['slug'], 0, 4);
                 $rules['category_id'] = array_slice($rules['category_id'], 0, 2);
