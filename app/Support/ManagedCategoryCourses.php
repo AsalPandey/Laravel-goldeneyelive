@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Course;
 use App\Models\CourseCategory;
+use App\Models\Teacher;
 use App\Services\CourseMutation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -103,7 +104,7 @@ final class ManagedCategoryCourses extends HasMany
 
     private function assertStandalone(): void
     {
-        if (! $this->parent instanceof CourseCategory || $this->parent->requiresReload() || NativeMutationBoundary::active() || $this->parent->getConnection()->transactionLevel() !== 0) {
+        if ((! $this->parent instanceof CourseCategory && ! $this->parent instanceof Teacher) || $this->parent->requiresReload() || NativeMutationBoundary::active() || $this->parent->getConnection()->transactionLevel() !== 0) {
             throw new LogicException('Use explicit caller composition while a root is active.');
         }
         if (SharedHostingConnectionProfile::fromConfiguration($this->parent->getConnection()->getConfig())->identity() !== app(CourseMutation::class)->profileIdentity()) {

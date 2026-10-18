@@ -34,7 +34,7 @@
                             <div class="flex items-center gap-4">
                                 <div class="h-14 w-14 flex-shrink-0">
                                     <img class="h-full w-full rounded-2xl shadow-sm object-cover border-2 border-white ring-1 ring-neutral-100" 
-                                         src="{{ $teacher->photo ? asset($teacher->photo) : asset('site/img/team-1.jpg') }}" 
+                                         src="{{ $teacher->photoUrl() }}"
                                          onerror="this.src='{{ asset('site/img/team-1.jpg') }}'"
                                          alt="{{ $teacher->name }}">
                                 </div>
@@ -59,6 +59,10 @@
                                 @role('Admin')
                                 <form action="{{ route('admin.teachers.toggle-status', $teacher->id) }}" method="POST">
                                     @csrf @method('PATCH')
+                @if(config('goldeneye.phase_iv_teachers') === true)
+                    <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                    <input type="hidden" name="mutation_scope" value="teacher/v1">
+                @endif
                                     <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border {{ $teacher->status === 'active' ? 'bg-green-50 text-green-700 border-green-100 hover:bg-green-100' : 'bg-red-50 text-red-700 border-red-100 hover:bg-red-100' }} px-2.5 py-1 text-[9px] font-black uppercase tracking-tighter transition-all shadow-sm w-24">
                                         <i class="fa {{ $teacher->status === 'active' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>
                                         {{ $teacher->status }}
@@ -70,6 +74,10 @@
                                 @role('Admin')
                                 <form action="{{ route('admin.teachers.toggle-featured', $teacher->id) }}" method="POST">
                                     @csrf @method('PATCH')
+                @if(config('goldeneye.phase_iv_teachers') === true)
+                    <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                    <input type="hidden" name="mutation_scope" value="teacher/v1">
+                @endif
                                     <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border {{ $teacher->is_featured ? 'bg-brand-gold/10 text-brand-gold border-brand-gold/20 hover:bg-brand-gold/20' : 'bg-neutral-50 text-neutral-400 border-neutral-100 hover:bg-neutral-100' }} px-2.5 py-1 text-[9px] font-black uppercase tracking-tighter transition-all shadow-sm w-24">
                                         <i class="fa fa-star"></i>
                                         {{ $teacher->is_featured ? 'Featured' : 'Regular' }}
@@ -107,6 +115,10 @@
                                 @role('Admin')
                                 <form action="{{ route('admin.teachers.destroy', $teacher->id) }}" method="POST" onsubmit="return confirm('Permanently delete this faculty member? This cannot be undone.')">
                                     @csrf @method('DELETE')
+                @if(config('goldeneye.phase_iv_teachers') === true)
+                    <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                    <input type="hidden" name="mutation_scope" value="teacher/v1">
+                @endif
                                     <button type="submit" class="p-2.5 rounded-xl bg-neutral-100 border border-neutral-200 text-neutral-600 hover:text-red-500 hover:border-red-200 hover:shadow-lg transition-all">
                                         <i class="fa fa-user-minus text-xs"></i>
                                     </button>

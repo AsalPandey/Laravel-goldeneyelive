@@ -19,6 +19,10 @@ final class CourseMutation
 
     public const BlogScope = 'blog/v1';
 
+    public const TeacherScope = 'teacher/v1';
+
+    private const TeacherFields = ['name', 'designation', 'photo', 'bio', 'facebook_url', 'linkedin_url', 'status', 'is_featured', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary', 'schema_markup'];
+
     public const CategoryScope = 'category/v1';
 
     private const CategoryFields = ['name', 'slug', 'image', 'status', 'order_priority', 'description', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary', 'schema_markup'];
@@ -58,7 +62,7 @@ final class CourseMutation
         $state = NativeMutationBoundary::enter();
         try {
             $connection = $this->profile->open();
-            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope), $receipt]);
+            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)), $receipt]);
             if ($row === null || $row['actor'] !== $actor || $row['action'] !== $action || $row['payload_hash'] !== $payloadHash || $row['completed_at'] === null || $row['result'] === null) {
                 return null;
             }
@@ -80,8 +84,8 @@ final class CourseMutation
         $state = NativeMutationBoundary::enter();
         try {
             $connection = $this->profile->open();
-            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope), $receipt]);
-            if ($row === null || $row['actor'] !== $actor || $row['action'] !== ($blog === 'category' ? 'category.save' : ($blog ? 'blog.save' : 'course.save')) || $row['completed_at'] === null || $row['result'] === null) {
+            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)), $receipt]);
+            if ($row === null || $row['actor'] !== $actor || $row['action'] !== ($blog === 'teacher' ? 'teacher.save' : ($blog === 'category' ? 'category.save' : ($blog ? 'blog.save' : 'course.save'))) || $row['completed_at'] === null || $row['result'] === null) {
                 return null;
             }
 
@@ -194,6 +198,26 @@ final class CourseMutation
         return $this->mutate('category.save', $receipt, $actor, $categoryId, $attributes, null, $imageAssetId, $caller);
     }
 
+    /** @param array<string, string|int|bool|null> $attributes
+     * @return array<string, mixed>
+     */
+    public function saveTeacher(string $receipt, string $actor, ?int $teacherId, array $attributes, ?string $photoAssetId = null, ?CourseCallerContext $caller = null): array
+    {
+        return $this->mutate('teacher.save', $receipt, $actor, $teacherId, $attributes, null, $photoAssetId, $caller);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteTeacher(string $receipt, string $actor, int $teacherId, ?CourseCallerContext $caller = null): array
+    {
+        return $this->mutate('teacher.delete', $receipt, $actor, $teacherId, [], null, null, $caller);
+    }
+
+    /** @return array<string, mixed> */
+    public function toggleTeacher(string $receipt, string $actor, int $teacherId, bool $featured = false): array
+    {
+        return $this->mutate($featured ? 'teacher.featured' : 'teacher.toggle', $receipt, $actor, $teacherId, [], null, null, null);
+    }
+
     /** @return array<string, mixed> */
     public function deleteCategory(string $receipt, string $actor, int $categoryId, ?CourseCallerContext $caller = null): array
     {
@@ -215,7 +239,7 @@ final class CourseMutation
         try {
             $connection = $this->profile->open();
             $statement = $connection->prepare('SELECT id FROM cms_mutations WHERE scope=? AND cache_pending=1 AND completed_at IS NOT NULL ORDER BY id LIMIT 100');
-            $statement->execute([$blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)]);
+            $statement->execute([$blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope))]);
 
             return $statement->fetchAll(PDO::FETCH_COLUMN);
         } finally {
@@ -233,7 +257,7 @@ final class CourseMutation
         try {
             $connection = $this->profile->open();
             foreach ($receipts as $receipt) {
-                self::statement($connection, 'UPDATE cms_mutations SET cache_pending=0 WHERE scope=? AND id=? AND completed_at IS NOT NULL', [$blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope), $receipt]);
+                self::statement($connection, 'UPDATE cms_mutations SET cache_pending=0 WHERE scope=? AND id=? AND completed_at IS NOT NULL', [$blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)), $receipt]);
             }
         } finally {
             $connection = null;
@@ -256,10 +280,11 @@ final class CourseMutation
         $inverseFaq = in_array($action, ['faq.save', 'faq.sync', 'faq.delete'], true);
         $blog = in_array($action, ['blog.save', 'blog.delete', 'blog.toggle', 'blog.inverse'], true);
         $category = in_array($action, ['category.save', 'category.delete', 'category.toggle'], true);
-        $scope = $category ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope);
-        $receiptAction = ($blog || $category) ? $action : 'course.'.$action;
+        $teacher = in_array($action, ['teacher.save', 'teacher.delete', 'teacher.toggle', 'teacher.featured'], true);
+        $scope = $teacher ? self::TeacherScope : ($category ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope));
+        $receiptAction = ($blog || $category || $teacher) ? $action : 'course.'.$action;
         foreach ($attributes as $field => $value) {
-            if (! in_array($field, $category ? self::CategoryFields : ($blog ? [...self::BlogFields, '_slug_input', '_publish_now'] : ($inverseFaq ? self::FaqFields : self::FIELDS)), true) || (! is_scalar($value) && $value !== null) || is_float($value)) {
+            if (! in_array($field, $teacher ? [...self::TeacherFields, '_expected_revision'] : ($category ? self::CategoryFields : ($blog ? [...self::BlogFields, '_slug_input', '_publish_now'] : ($inverseFaq ? self::FaqFields : self::FIELDS))), true) || (! is_scalar($value) && $value !== null) || is_float($value)) {
                 throw new InvalidArgumentException('Unsupported Course field or value.');
             }
             if (is_string($value) && PublicAsset::isManagedPath($value)) {
@@ -323,7 +348,9 @@ final class CourseMutation
                 $result = self::decodeResult($existing['result']);
             }
             if (! isset($result)) {
-                $result = $category
+                $result = $teacher
+                    ? $this->writeTeacher($connection, $action, $courseId, $attributes, $photoAssetId, $documentId, $incarnation, $now)
+                    : ($category
                     ? $this->writeCategory($connection, $action, $courseId, $attributes, $photoAssetId, $documentId, $incarnation, $now)
                     : ($action === 'blog.inverse'
                     ? $this->writeCourseBlogs($connection, $courseId, $faqIds ?? [], $now)
@@ -331,7 +358,7 @@ final class CourseMutation
                     ? $this->writeBlog($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now)
                     : ($inverseFaq
                     ? $this->writeFaq($connection, $action, $courseId, $attributes, $faqIds ?? [], $now)
-                    : $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now))));
+                    : $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now)))));
                 self::statement($connection, 'UPDATE cms_mutations SET result=?,completed_at=?,cache_pending=1 WHERE scope=? AND id=?', [json_encode($result, JSON_THROW_ON_ERROR), $now, $scope, $receipt]);
             }
             if ($caller === null) {
@@ -591,6 +618,99 @@ final class CourseMutation
     }
 
     /**
+     * Match Course -> Teacher lock order. Recheck membership under the Teacher lock;
+     * a new participant rejects instead of acquiring a Course lock after its Teacher.
+     *
+     * @param  array<string, string|int|bool|null>  $attributes
+     * @return array<string, mixed>
+     */
+    private function writeTeacher(PDO $connection, string $action, ?int $teacherId, array $attributes, ?string $photoAssetId, string $documentId, string $incarnation, string $now): array
+    {
+        $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
+        $participants = $teacherId === null ? [] : self::ids($connection, 'SELECT id FROM courses WHERE teacher_id=? ORDER BY id', [$teacherId]);
+        foreach ($participants as $courseId) {
+            self::row($connection, 'SELECT id FROM courses WHERE id=?'.$lock, [$courseId]);
+        }
+        $old = $teacherId === null ? null : self::row($connection, 'SELECT * FROM teachers WHERE id=?'.$lock, [$teacherId]);
+        if ($teacherId !== null && $old === null) {
+            throw new CourseMutationRejected('teacher', 'The teacher no longer exists.');
+        }
+        $current = $teacherId === null ? [] : self::ids($connection, 'SELECT id FROM courses WHERE teacher_id=? ORDER BY id', [$teacherId]);
+        if (array_diff($current, $participants) !== []) {
+            throw new CourseMutationRejected('courses', 'Course assignments changed concurrently. Reload the teacher before saving again.');
+        }
+        if (array_key_exists('_expected_revision', $attributes)) {
+            if (! is_int($attributes['_expected_revision']) || $attributes['_expected_revision'] !== (int) ($old['content_revision'] ?? 0)) {
+                throw new CourseMutationRejected('teacher_revision', 'This teacher was changed by another edit. Reload the profile before saving again.');
+            }
+            unset($attributes['_expected_revision']);
+        }
+        if ($action === 'teacher.delete') {
+            foreach ($current as $courseId) {
+                $this->writeCourse($connection, 'save', $courseId, ['teacher_id' => null], null, null, self::uuid(), self::uuid(), $now);
+            }
+            self::statement($connection, 'DELETE FROM teachers WHERE id=?', [$teacherId]);
+
+            return ['id' => $teacherId, 'document_id' => null, 'state' => 'Provisional'];
+        }
+        if ($action === 'teacher.toggle') {
+            $attributes['status'] = $old['status'] === 'active' ? 'inactive' : 'active';
+        }
+        if ($action === 'teacher.featured') {
+            $attributes['is_featured'] = ! $old['is_featured'];
+        }
+        if ($photoAssetId !== null) {
+            $asset = self::row($connection, 'SELECT object_key FROM cms_media_assets WHERE id=? AND state=?'.$lock, [$photoAssetId, 'Ready']);
+            if ($asset === null) {
+                throw new CourseMutationRejected('photo', 'The uploaded image is no longer available. Please select it again.');
+            }
+            $attributes['photo'] = 'cms-managed/'.$asset['object_key'];
+        } elseif ($old !== null && ! array_key_exists('photo', $attributes)) {
+            $photoAssetId = $old['photo_asset_id'];
+        }
+        $data = $old === null ? $attributes : array_replace(array_intersect_key($old, array_flip(self::TeacherFields)), $attributes);
+        $data += ['status' => 'active', 'is_featured' => 0, 'photo' => null];
+        if (! is_string($data['name'] ?? null) || trim($data['name']) === '' || strlen($data['name']) > 1020) {
+            throw new CourseMutationRejected('name', 'Please enter a teacher name.');
+        }
+        if (! in_array($data['status'], ['active', 'inactive'], true)) {
+            throw new CourseMutationRejected('status', 'Teacher status must be active or inactive.');
+        }
+        $data['owner_incarnation'] = $old['owner_incarnation'] ?? $incarnation;
+        $data['content_revision'] = ($old['content_revision'] ?? 0) + 1;
+        $data['photo_asset_id'] = $photoAssetId;
+        $data['created_at'] = $old['created_at'] ?? $now;
+        $data['updated_at'] = $now;
+        if ($old === null) {
+            self::insert($connection, 'teachers', $data);
+            $teacherId = (int) $connection->lastInsertId();
+        } else {
+            self::update($connection, 'teachers', $data, $teacherId);
+        }
+        if ($old !== null && $old['name'] !== $data['name']) {
+            foreach ($current as $courseId) {
+                $this->writeCourse($connection, 'save', $courseId, ['instructor' => $data['name']], null, null, self::uuid(), self::uuid(), $now);
+            }
+        }
+        $payload = json_encode(array_intersect_key($data, array_flip(self::TeacherFields)), JSON_THROW_ON_ERROR);
+        $manifest = $photoAssetId === null ? [] : [['asset' => $photoAssetId, 'slot' => 'photo']];
+        self::insert($connection, 'cms_content_documents', [
+            'id' => $documentId, 'state' => 'Ready', 'owner_type' => 'teacher', 'owner_key' => (string) $teacherId,
+            'owner_incarnation' => $data['owner_incarnation'], 'revision' => $data['content_revision'],
+            'coverage_version' => 1, 'payload' => $payload, 'payload_hash' => hash('sha256', $payload),
+            'manifest_hash' => hash('sha256', json_encode($manifest, JSON_THROW_ON_ERROR)),
+        ]);
+        self::statement($connection, 'INSERT INTO cms_document_admissions (document_id) VALUES (?)', [$documentId]);
+        if ($photoAssetId !== null) {
+            self::statement($connection, 'INSERT INTO cms_media_references (document_id,asset_id,slot) VALUES (?,?,?)', [$documentId, $photoAssetId, 'photo']);
+        }
+        self::statement($connection, 'UPDATE teachers SET current_document_id=? WHERE id=?', [$documentId, $teacherId]);
+
+        return ['id' => $teacherId, 'document_id' => $documentId, 'state' => 'Provisional',
+            'attributes' => $data + ['id' => $teacherId, 'current_document_id' => $documentId]];
+    }
+
+    /**
      * Match Course -> Category lock order. Recheck membership under the Category lock;
      * a new participant rejects instead of acquiring a Course lock after its Category.
      *
@@ -742,8 +862,9 @@ final class CourseMutation
             $attributes['category'] = $category['name'];
             $attributes['category_slug'] = $category['slug'];
         }
-        if (isset($attributes['teacher_id'])) {
-            $teacher = self::row($connection, 'SELECT name FROM teachers WHERE id=?'.$lock, [$attributes['teacher_id']]);
+        $selectedTeacher = array_key_exists('teacher_id', $attributes) ? $attributes['teacher_id'] : ($old['teacher_id'] ?? null);
+        if ($selectedTeacher !== null) {
+            $teacher = self::row($connection, 'SELECT name FROM teachers WHERE id=?'.$lock, [$selectedTeacher]);
             if ($teacher === null) {
                 throw new CourseMutationRejected('teacher_id', 'The selected teacher no longer exists.');
             }

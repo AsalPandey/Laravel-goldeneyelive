@@ -126,7 +126,7 @@ final class SharedHostingCourseCorrectionNativeTest extends TestCase
     #[DataProvider('engines')]
     public function test_engine_admission_and_qualified_history_rollback(string $driver, bool $nonTransactional): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 4, '--force' => true, '--no-interaction' => true])->assertExitCode(0);
+        $this->artisan('migrate:rollback', ['--step' => 5, '--force' => true, '--no-interaction' => true])->assertExitCode(0);
         if ($nonTransactional) {
             $this->assertSame('latin1', config('database.connections.mysql.charset'), 'Use a disposable legacy latin1 fixture for MyISAM index width.');
             DB::statement('ALTER TABLE slug_redirects ENGINE=MyISAM');

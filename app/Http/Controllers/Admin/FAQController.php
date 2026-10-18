@@ -54,7 +54,7 @@ class FAQController extends Controller
 
     public function store(FAQRequest $request)
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
             return $this->nativeFaqMutation($request, $request->validated());
         }
         $validated = $request->validated();
@@ -98,7 +98,7 @@ class FAQController extends Controller
 
     public function update(FAQRequest $request, $id)
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
             return $this->nativeFaqMutation($request, $request->validated(), (int) $id);
         }
         $faq = FAQ::findOrFail($id);
@@ -121,7 +121,7 @@ class FAQController extends Controller
 
     public function destroy($id)
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
             $request = request();
 
             return $this->nativeFaqMutation($request, $request->validate(['mutation_id' => ['nullable', 'uuid']]), (int) $id, true);

@@ -76,7 +76,7 @@
                                 @role('Admin')
                                 <form action="{{ route('admin.courses.toggle-status', $course->id) }}" method="POST">
                                     @csrf @method('PATCH')
-                                    @if((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true))
+                                    @if((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true))
                                         <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                                         <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::Scope }}">
                                     @endif
@@ -91,7 +91,7 @@
                                 @role('Admin')
                                 <form action="{{ route('admin.courses.toggle-featured', $course->id) }}" method="POST">
                                     @csrf @method('PATCH')
-                                    @if((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true))
+                                    @if((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true))
                                         <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                                         <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::Scope }}">
                                     @endif
@@ -130,7 +130,7 @@
                                 @role('Admin')
                                 <form action="{{ route('admin.courses.destroy', $course->id) }}" method="POST" onsubmit="return confirm('Permanently delete this course? This cannot be undone.')">
                                     @csrf @method('DELETE')
-                                    @if((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true))
+                                    @if((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true))
                                         <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                                         <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::Scope }}">
                                     @endif

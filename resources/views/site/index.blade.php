@@ -42,7 +42,9 @@
         };
         $teacherCourseNames = function ($teacher) use ($courses): string {
             $matches = collect($courses ?? [])
-                ->filter(fn ($course) => trim((string) $course->instructor) === trim((string) $teacher->name))
+                ->filter(fn ($course) => config('goldeneye.phase_iv_teachers') === true && ($course->teacher_id ?? null) !== null
+                    ? (int) $course->teacher_id === (int) $teacher->id
+                    : trim((string) $course->instructor) === trim((string) $teacher->name))
                 ->pluck('name')
                 ->take(3)
                 ->implode(', ');
@@ -282,7 +284,7 @@
                         <div class="col-md-6 col-lg-3">
                             <article class="h-100 p-4 bg-white border border-zinc-100 rounded-xl">
                                 <div class="d-flex align-items-center gap-3 mb-3">
-                                    <img src="{{ \App\Support\PublicAsset::url($teacher->photo ?? null, 'site/img/team-1.jpg') }}" alt="{{ $teacher->name }}" class="rounded-circle object-cover" loading="lazy" decoding="async" width="58" height="58" style="width: 58px; height: 58px;">
+                                    <img src="{{ ($teacher instanceof \App\Models\Teacher ? $teacher->photoUrl(false) : \App\Support\PublicAsset::url($teacher->photo ?? null, 'site/img/team-1.jpg')) }}" alt="{{ $teacher->name }}" class="rounded-circle object-cover" loading="lazy" decoding="async" width="58" height="58" style="width: 58px; height: 58px;">
                                     <div>
                                         <h3 class="mb-1 fw-black text-brand-dark" style="font-size: 13px;">{{ $teacher->name }}</h3>
                                         <p class="mb-0 text-zinc-500 fw-bold" style="font-size: 11px; line-height: 1.4;">{{ $teacher->designation }}</p>

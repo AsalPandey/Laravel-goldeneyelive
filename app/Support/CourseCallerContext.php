@@ -148,6 +148,20 @@ final class CourseCallerContext
         return $this->applyCourse($mutation, true, $receipt, $actor, $categoryId, [], null, null, 'category');
     }
 
+    /** @param array<string, string|int|bool|null> $attributes
+     * @return array<string, mixed>
+     */
+    public function saveTeacher(CourseMutation $mutation, string $receipt, string $actor, ?int $teacherId, array $attributes, ?string $photoAssetId = null): array
+    {
+        return $this->applyCourse($mutation, false, $receipt, $actor, $teacherId, $attributes, null, $photoAssetId, 'teacher');
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteTeacher(CourseMutation $mutation, string $receipt, string $actor, int $teacherId): array
+    {
+        return $this->applyCourse($mutation, true, $receipt, $actor, $teacherId, [], null, null, 'teacher');
+    }
+
     /**
      * Caller-owned savepoint disposition surrounds the child; it never completes the caller root.
      *
@@ -172,13 +186,15 @@ final class CourseCallerContext
         }
         $this->childActive = true;
         try {
-            $result = $blog === 'category'
+            $result = $blog === 'teacher'
+                ? ($delete ? $mutation->deleteTeacher($receipt, $actor, $courseId, $this) : $mutation->saveTeacher($receipt, $actor, $courseId, $attributes, $photoAssetId, $this))
+                : ($blog === 'category'
                 ? ($delete ? $mutation->deleteCategory($receipt, $actor, $courseId, $this) : $mutation->saveCategory($receipt, $actor, $courseId, $attributes, $photoAssetId, $this))
                 : ($blog
                 ? ($delete ? $mutation->deleteBlog($receipt, $actor, $courseId, $this) : $mutation->saveBlog($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this))
                 : ($delete
                 ? $mutation->delete($receipt, $actor, $courseId, $this)
-                : $mutation->save($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this)));
+                : $mutation->save($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this))));
         } catch (Throwable $primary) {
             $state = NativeMutationBoundary::enter();
             try {

@@ -3,12 +3,19 @@
 namespace App\Console\Commands;
 
 use App\Models\Teacher;
+use App\Services\CourseCacheInvalidation;
+use App\Services\CourseMutation;
+use App\Support\CourseCallerContext;
 use App\Support\PublicCacheDependencies;
+use App\Support\SharedHostingConnectionProfile;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use LogicException;
+use Throwable;
 
 #[Signature('goldeneye:reconcile-teacher-social-links
     {--apply : Clear exact institutional URLs; the command is a dry run without this flag}
@@ -47,6 +54,10 @@ class ReconcileTeacherSocialLinks extends Command
             return self::SUCCESS;
         }
 
+        if (config('goldeneye.phase_iv_teachers') === true) {
+            return $this->applyNativeReconciliation();
+        }
+
         DB::transaction(function (): void {
             Teacher::query()
                 ->where('facebook_url', self::FACEBOOK_URL)
@@ -59,6 +70,52 @@ class ReconcileTeacherSocialLinks extends Command
 
         Cache::forget(PublicCacheDependencies::AboutTeachers);
         $this->info(($facebookMatches + $linkedinMatches).' exact institutional Teacher social value(s) cleared.');
+
+        return self::SUCCESS;
+    }
+
+    private function applyNativeReconciliation(): int
+    {
+        if (DB::connection()->transactionLevel() !== 0) {
+            throw new LogicException('Teacher reconciliation requires its own enrolled caller root.');
+        }
+        $plans = [];
+        $cleared = 0;
+        foreach (Teacher::query()->where('facebook_url', self::FACEBOOK_URL)->orWhere('linkedin_url', self::LINKEDIN_URL)->orderBy('id')->get() as $teacher) {
+            $attributes = ['_expected_revision' => (int) $teacher->getRawOriginal('content_revision')];
+            foreach (['facebook_url' => self::FACEBOOK_URL, 'linkedin_url' => self::LINKEDIN_URL] as $field => $institutional) {
+                if ($teacher->getRawOriginal($field) === $institutional) {
+                    $attributes[$field] = null;
+                    $cleared++;
+                }
+            }
+            $plans[] = ['id' => (int) $teacher->getKey(), 'receipt' => (string) Str::uuid(), 'attributes' => $attributes];
+        }
+        $profile = app(SharedHostingConnectionProfile::class);
+        $mutation = app(CourseMutation::class);
+        $connection = $profile->open();
+        $context = CourseCallerContext::enroll($connection, $profile);
+        try {
+            $context->begin();
+            foreach ($plans as $plan) {
+                $context->saveTeacher($mutation, $plan['receipt'], 'command:reconcile-teacher-social-links', $plan['id'], $plan['attributes']);
+            }
+            $context->commit();
+        } catch (Throwable $primary) {
+            try {
+                $context->disposeConnection($connection);
+                $context->releaseAfterDisposition();
+            } catch (Throwable $secondary) {
+                $mutation->lastOutcome['secondary'] = $secondary::class.': '.$secondary->getMessage();
+            }
+            throw $primary;
+        }
+        $context->releaseAfterDisposition();
+        $pending = app(CourseCacheInvalidation::class)->flush('teacher')['pending'];
+        $this->info($cleared.' exact institutional Teacher social value(s) cleared.');
+        if ($pending) {
+            $this->warn('The public cache refresh is pending.');
+        }
 
         return self::SUCCESS;
     }

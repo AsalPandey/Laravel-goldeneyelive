@@ -126,6 +126,8 @@ final class SharedHostingBlogNativeQualificationTest extends TestCase
     #[DataProvider('engines')]
     public function test_blog_engine_admission_and_history_rollback(string $driver, bool $nonTransactional): void
     {
+        $teacherMigration = require base_path('database/migrations/2026_10_18_163533_add_managed_document_authority_to_teachers.php');
+        $teacherMigration->down();
         $categoryMigration = require base_path('database/migrations/2026_10_17_131035_add_managed_document_authority_to_course_categories.php');
         $categoryMigration->down();
         $migration = require base_path('database/migrations/2026_10_16_155630_add_managed_document_authority_to_blog_posts.php');

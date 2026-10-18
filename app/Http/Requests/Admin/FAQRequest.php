@@ -29,7 +29,7 @@ class FAQRequest extends CMSRequest
             $faqId = $faqId->getKey();
         }
 
-        return array_merge(parent::rules(), (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true) ? ['mutation_id' => ['nullable', 'uuid']] : [], [
+        return array_merge(parent::rules(), (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) ? ['mutation_id' => ['nullable', 'uuid']] : [], [
             'question' => ['required', 'string', 'max:500'],
             'answer' => ['required', 'string', 'max:10000'],
             'status' => ['required', 'in:active,inactive'],

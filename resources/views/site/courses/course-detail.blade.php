@@ -325,7 +325,7 @@
                             <div class="h-100 p-4 p-lg-5 bg-white border border-zinc-100 rounded-xl shadow-sm">
                                 <span class="text-brand-gold-accessible fw-black text-uppercase tracking-[0.25em]" style="font-size: 11px;">Instructor profile</span>
                                 <div class="d-flex align-items-start gap-4 mt-3">
-                                    <img src="{{ \App\Support\PublicAsset::url($instructor->photo, 'site/img/team-1.jpg') }}" alt="{{ $instructor->name }}" class="rounded-circle object-cover flex-shrink-0" loading="lazy" decoding="async" width="86" height="86" style="width: 86px; height: 86px;">
+                                    <img src="{{ ($instructor instanceof \App\Models\Teacher ? $instructor->photoUrl(false) : \App\Support\PublicAsset::url($instructor->photo, 'site/img/team-1.jpg')) }}" alt="{{ $instructor->name }}" class="rounded-circle object-cover flex-shrink-0" loading="lazy" decoding="async" width="86" height="86" style="width: 86px; height: 86px;">
                                     <div class="course-contact-copy">
                                         <h2 class="h5 fw-black text-brand-dark mb-1">{{ $instructor->name }}</h2>
                                         @if(filled($instructor->designation))

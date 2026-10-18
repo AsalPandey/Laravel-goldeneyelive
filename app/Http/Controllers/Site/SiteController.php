@@ -39,7 +39,7 @@ class SiteController extends Controller
                 ->map(fn (array $item): object => json_decode(json_encode($item), false, 512, JSON_THROW_ON_ERROR)))
             ->all();
 
-        if (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true) {
+        if (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) {
             $viewData['courses'] = Course::publiclyVisible()->salesOrdered()->limit(6)->get()
                 ->filter(static fn (Course $course): bool => $course->hasPresentation());
         }
@@ -50,6 +50,10 @@ class SiteController extends Controller
         if (config('goldeneye.phase_iv_blog') === true) {
             $viewData['posts'] = BlogPost::publiclyVisible()->latest('published_at')->limit(3)->get()
                 ->filter(static fn (BlogPost $post): bool => $post->hasPresentation());
+        }
+
+        if (config('goldeneye.phase_iv_teachers') === true) {
+            $viewData['teachers'] = Teacher::where('status', 'active')->orderByDesc('is_featured')->latest()->limit(4)->get()->filter(static fn (Teacher $teacher): bool => $teacher->hasPresentation());
         }
 
         return view('site.index', $viewData);
@@ -128,6 +132,9 @@ class SiteController extends Controller
 
     public function about()
     {
+        if (config('goldeneye.phase_iv_teachers') === true) {
+            return view('site.about.about', ['teachers' => Teacher::where('status', 'active')->orderByDesc('is_featured')->latest()->get()->filter(static fn (Teacher $teacher): bool => $teacher->hasPresentation())]);
+        }
         $teacherRows = cache()->remember('about_teachers', 3600, function (): array {
             return Teacher::where('status', 'active')->orderByDesc('is_featured')->latest()->get()->toArray();
         });

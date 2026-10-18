@@ -21,7 +21,7 @@
           "@@type": "Person",
           "name": @json($teacher->name ?? ''),
           "jobTitle": @json($teacher->designation ?? ''),
-          "image": "{{ \App\Support\PublicAsset::canonicalUrl($teacher->photo ?? null, 'site/img/team-1.jpg') }}",
+          "image": "{{ ($teacher instanceof \App\Models\Teacher ? $teacher->photoUrl(true) : \App\Support\PublicAsset::canonicalUrl($teacher->photo ?? null, 'site/img/team-1.jpg')) }}",
           "description": @json($teacher->bio ?? ''),
           "worksFor": {
             "@@id": "{{ \App\Support\StructuredData::organizationId() }}"
@@ -207,7 +207,7 @@
                 <div class="col-xl-3 col-lg-4 col-md-6 wow zoomIn">
                     <div class="team-item bg-white w-100 shadow-lg rounded-2xl overflow-hidden position-relative group border border-zinc-100 hover:border-brand-gold/30 transition-all duration-500">
                         <div class="overflow-hidden position-relative" style="height:300px;">
-                            <img class="img-fluid w-100 h-100 object-cover transition-all duration-700 group-hover:scale-110" src="{{ \App\Support\PublicAsset::url($teacher->photo ?? null, 'site/img/team-1.jpg') }}" alt="{{ $teacher->name }}" loading="lazy" decoding="async" width="600" height="600">
+                            <img class="img-fluid w-100 h-100 object-cover transition-all duration-700 group-hover:scale-110" src="{{ ($teacher instanceof \App\Models\Teacher ? $teacher->photoUrl(false) : \App\Support\PublicAsset::url($teacher->photo ?? null, 'site/img/team-1.jpg')) }}" alt="{{ $teacher->name }}" loading="lazy" decoding="async" width="600" height="600">
                         </div>
                         <div class="text-center p-4 bg-white relative">
                             <h3 class="h6 mt-2 mb-1 font-black text-brand-dark" style="font-size: 15px;">{{ $teacher->name }}</h3>

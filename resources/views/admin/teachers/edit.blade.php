@@ -8,6 +8,18 @@
         <div class="rounded-xl border border-neutral-200 bg-white p-8 shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
             <form action="{{ route('admin.teachers.update', $teacher->id) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
                 @csrf @method('PUT')
+                @if(config('goldeneye.phase_iv_teachers') === true)
+                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                    <input type="hidden" name="mutation_scope" value="teacher/v1">
+                    <input type="hidden" name="teacher_revision" value="{{ old('teacher_revision', $teacher->getRawOriginal('content_revision') ?? 0) }}">
+                @endif
+                @if($errors->any())
+                    <ul class="text-sm text-red-600" role="alert">
+                        @foreach($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                @endif
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
                         <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Full Name</label>
@@ -49,7 +61,7 @@
                         <div class="space-y-3">
                             @if($teacher->photo)
                             <div class="flex items-center gap-3">
-                                <img src="{{ asset($teacher->photo) }}" id="teacher_photo_preview" class="h-16 w-16 object-cover rounded shadow border">
+                                <img src="{{ $teacher->photoUrl() }}" id="teacher_photo_preview" class="h-16 w-16 object-cover rounded shadow border">
                                 <span class="text-[10px] text-neutral-400 font-mono italic">{{ $teacher->photo }}</span>
                             </div>
                             @endif
@@ -58,7 +70,7 @@
                                 <input type="file" name="photo" class="block w-full text-xs">
                                 <span class="text-[9px] font-bold text-neutral-400 uppercase mt-1">Option B: Use Library Path</span>
                                 <div class="flex gap-2">
-                                    <input type="text" name="photo_path" value="{{ old('photo_path', $teacher->photo) }}" placeholder="e.g. site/img/team-1.jpg" class="flex-1 text-xs rounded border-neutral-300 dark:bg-neutral-800 h-8 px-2">
+                                    <input type="text" name="photo_path" value="{{ old('photo_path', $teacher->getRawOriginal('photo_asset_id') ? '' : $teacher->getRawOriginal('photo')) }}" placeholder="e.g. site/img/team-1.jpg" class="flex-1 text-xs rounded border-neutral-300 dark:bg-neutral-800 h-8 px-2">
                                     <button type="button" onclick="openMediaVault('photo_path', 'teacher_photo_preview')" class="bg-neutral-900 text-white text-[8px] font-black uppercase px-3 rounded-md hover:bg-orange-600 transition-all">Pick</button>
                                 </div>
                                 @error('photo_path') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
