@@ -68,18 +68,20 @@ class ReconcileTeacherSocialLinks extends Command
         $cleared = DB::transaction(function () use ($selection): int {
             $facebookCleared = Teacher::query()
                 ->whereIn('id', $selection['matches']['facebook_url'])
-                ->where('facebook_url', self::FACEBOOK_URL)
+                ->whereRaw('HEX(facebook_url) = HEX(?)', [self::FACEBOOK_URL])
                 ->update(['facebook_url' => null]);
 
             $linkedinCleared = Teacher::query()
                 ->whereIn('id', $selection['matches']['linkedin_url'])
-                ->where('linkedin_url', self::LINKEDIN_URL)
+                ->whereRaw('HEX(linkedin_url) = HEX(?)', [self::LINKEDIN_URL])
                 ->update(['linkedin_url' => null]);
 
             return $facebookCleared + $linkedinCleared;
         });
 
-        Cache::forget(PublicCacheDependencies::AboutTeachers);
+        if ($cleared > 0) {
+            Cache::forget(PublicCacheDependencies::AboutTeachers);
+        }
         $this->info($cleared.' exact institutional Teacher social value(s) cleared.');
 
         return self::SUCCESS;
