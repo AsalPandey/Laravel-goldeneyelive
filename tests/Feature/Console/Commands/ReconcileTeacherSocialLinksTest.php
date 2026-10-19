@@ -3,7 +3,9 @@
 namespace Tests\Feature\Console\Commands;
 
 use App\Models\Teacher;
+use App\Support\PublicCacheDependencies;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class ReconcileTeacherSocialLinksTest extends TestCase
@@ -75,5 +77,36 @@ class ReconcileTeacherSocialLinksTest extends TestCase
         } finally {
             $this->app->detectEnvironment(fn (): string => $originalEnvironment);
         }
+    }
+
+    public function test_legacy_apply_uses_exact_selected_ids_and_leaves_variants_unchanged(): void
+    {
+        $exact = Teacher::factory()->create(['facebook_url' => self::FACEBOOK_URL, 'linkedin_url' => self::LINKEDIN_URL]);
+        $facebookVariant = Teacher::factory()->create(['facebook_url' => 'https://www.facebook.com/GoldenEyeAcademy']);
+        $linkedinVariant = Teacher::factory()->create(['linkedin_url' => 'https://www.linkedin.com/company/Golden-Eye-Academy/']);
+        $personal = Teacher::factory()->create(['facebook_url' => 'https://www.facebook.com/personal-profile']);
+        $before = [$facebookVariant->fresh()->getRawOriginal(), $linkedinVariant->fresh()->getRawOriginal(), $personal->fresh()->getRawOriginal()];
+
+        $this->artisan('goldeneye:reconcile-teacher-social-links', ['--apply' => true])
+            ->expectsTable(['Teacher field', 'Exact institutional URL', 'Matches'], [
+                ['facebook_url', self::FACEBOOK_URL, 1],
+                ['linkedin_url', self::LINKEDIN_URL, 1],
+            ])
+            ->expectsOutputToContain('2 exact institutional Teacher social value(s) cleared.')
+            ->assertSuccessful();
+        $this->assertNull($exact->fresh()->facebook_url);
+        $this->assertNull($exact->fresh()->linkedin_url);
+        $this->assertSame($before, [$facebookVariant->fresh()->getRawOriginal(), $linkedinVariant->fresh()->getRawOriginal(), $personal->fresh()->getRawOriginal()]);
+
+        Cache::put(PublicCacheDependencies::AboutTeachers, 'keep unchanged cache');
+        $this->artisan('goldeneye:reconcile-teacher-social-links', ['--apply' => true])
+            ->expectsTable(['Teacher field', 'Exact institutional URL', 'Matches'], [
+                ['facebook_url', self::FACEBOOK_URL, 0],
+                ['linkedin_url', self::LINKEDIN_URL, 0],
+            ])
+            ->expectsOutputToContain('0 exact institutional Teacher social value(s) cleared.')
+            ->assertSuccessful();
+        $this->assertSame('keep unchanged cache', Cache::get(PublicCacheDependencies::AboutTeachers));
+        $this->assertDatabaseCount('cms_mutations', 0);
     }
 }

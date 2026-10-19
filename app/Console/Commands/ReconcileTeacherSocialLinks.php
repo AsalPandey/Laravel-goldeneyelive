@@ -37,8 +37,9 @@ class ReconcileTeacherSocialLinks extends Command
             return self::FAILURE;
         }
 
-        $facebookMatches = Teacher::query()->where('facebook_url', self::FACEBOOK_URL)->count();
-        $linkedinMatches = Teacher::query()->where('linkedin_url', self::LINKEDIN_URL)->count();
+        $selection = $this->compileReconciliation();
+        $facebookMatches = count($selection['matches']['facebook_url']);
+        $linkedinMatches = count($selection['matches']['linkedin_url']);
 
         $this->table(
             ['Teacher field', 'Exact institutional URL', 'Matches'],
@@ -55,41 +56,73 @@ class ReconcileTeacherSocialLinks extends Command
         }
 
         if (config('goldeneye.phase_iv_teachers') === true) {
-            return $this->applyNativeReconciliation();
+            return $this->applyNativeReconciliation($selection['plans'], $facebookMatches + $linkedinMatches);
         }
 
-        DB::transaction(function (): void {
-            Teacher::query()
+        if ($selection['plans'] === []) {
+            $this->info('0 exact institutional Teacher social value(s) cleared.');
+
+            return self::SUCCESS;
+        }
+
+        $cleared = DB::transaction(function () use ($selection): int {
+            $facebookCleared = Teacher::query()
+                ->whereIn('id', $selection['matches']['facebook_url'])
                 ->where('facebook_url', self::FACEBOOK_URL)
                 ->update(['facebook_url' => null]);
 
-            Teacher::query()
+            $linkedinCleared = Teacher::query()
+                ->whereIn('id', $selection['matches']['linkedin_url'])
                 ->where('linkedin_url', self::LINKEDIN_URL)
                 ->update(['linkedin_url' => null]);
+
+            return $facebookCleared + $linkedinCleared;
         });
 
         Cache::forget(PublicCacheDependencies::AboutTeachers);
-        $this->info(($facebookMatches + $linkedinMatches).' exact institutional Teacher social value(s) cleared.');
+        $this->info($cleared.' exact institutional Teacher social value(s) cleared.');
 
         return self::SUCCESS;
     }
 
-    private function applyNativeReconciliation(): int
+    /**
+     * @return array{
+     *     plans: list<array{id: int, receipt: string, attributes: array<string, int|null>}>,
+     *     matches: array{facebook_url: list<int>, linkedin_url: list<int>}
+     * }
+     */
+    private function compileReconciliation(): array
+    {
+        $plans = [];
+        $matches = ['facebook_url' => [], 'linkedin_url' => []];
+        foreach (Teacher::query()->where('facebook_url', self::FACEBOOK_URL)->orWhere('linkedin_url', self::LINKEDIN_URL)->orderBy('id')->get() as $teacher) {
+            $attributes = [];
+            foreach (['facebook_url' => self::FACEBOOK_URL, 'linkedin_url' => self::LINKEDIN_URL] as $field => $institutional) {
+                if ($teacher->getRawOriginal($field) === $institutional) {
+                    $attributes[$field] = null;
+                    $matches[$field][] = (int) $teacher->getKey();
+                }
+            }
+            if ($attributes === []) {
+                continue;
+            }
+            $attributes['_expected_revision'] = (int) $teacher->getRawOriginal('content_revision');
+            $plans[] = ['id' => (int) $teacher->getKey(), 'receipt' => (string) Str::uuid(), 'attributes' => $attributes];
+        }
+
+        return ['plans' => $plans, 'matches' => $matches];
+    }
+
+    /** @param list<array{id: int, receipt: string, attributes: array<string, int|null>}> $plans */
+    private function applyNativeReconciliation(array $plans, int $cleared): int
     {
         if (DB::connection()->transactionLevel() !== 0) {
             throw new LogicException('Teacher reconciliation requires its own enrolled caller root.');
         }
-        $plans = [];
-        $cleared = 0;
-        foreach (Teacher::query()->where('facebook_url', self::FACEBOOK_URL)->orWhere('linkedin_url', self::LINKEDIN_URL)->orderBy('id')->get() as $teacher) {
-            $attributes = ['_expected_revision' => (int) $teacher->getRawOriginal('content_revision')];
-            foreach (['facebook_url' => self::FACEBOOK_URL, 'linkedin_url' => self::LINKEDIN_URL] as $field => $institutional) {
-                if ($teacher->getRawOriginal($field) === $institutional) {
-                    $attributes[$field] = null;
-                    $cleared++;
-                }
-            }
-            $plans[] = ['id' => (int) $teacher->getKey(), 'receipt' => (string) Str::uuid(), 'attributes' => $attributes];
+        if ($plans === []) {
+            $this->info('0 exact institutional Teacher social value(s) cleared.');
+
+            return self::SUCCESS;
         }
         $profile = app(SharedHostingConnectionProfile::class);
         $mutation = app(CourseMutation::class);
