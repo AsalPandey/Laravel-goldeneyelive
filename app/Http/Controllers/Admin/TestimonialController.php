@@ -6,9 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\TestimonialRequest;
 use App\Models\Course;
 use App\Models\Testimonial;
+use App\Services\CourseCacheInvalidation;
+use App\Services\CourseMutation;
+use App\Services\ManagedCourseMedia;
+use App\Support\CourseMutationRejected;
 use App\Traits\InteractsWithAssets;
 use Illuminate\Database\Connection;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use RealRashid\SweetAlert\Facades\Alert;
 
 class TestimonialController extends Controller
@@ -41,6 +47,9 @@ class TestimonialController extends Controller
 
     public function store(TestimonialRequest $request)
     {
+        if (config('goldeneye.phase_iv_testimonials') === true) {
+            return $this->saveNativeTestimonial($request);
+        }
         $validated = $request->validated();
 
         $validated['course_name'] = filled($validated['course_id'] ?? null)
@@ -80,6 +89,9 @@ class TestimonialController extends Controller
 
     public function update(TestimonialRequest $request, $id)
     {
+        if (config('goldeneye.phase_iv_testimonials') === true) {
+            return $this->saveNativeTestimonial($request, (int) $id);
+        }
         $testimonial = Testimonial::findOrFail($id);
         $connection = $testimonial->getConnection();
         $oldPhoto = $testimonial->photo;
@@ -111,6 +123,9 @@ class TestimonialController extends Controller
      */
     public function toggleStatus($id)
     {
+        if (config('goldeneye.phase_iv_testimonials') === true) {
+            return $this->nativeSimpleMutation((int) $id, 'status');
+        }
         $testimonial = Testimonial::findOrFail($id);
         $newStatus = $testimonial->status === 'active' ? 'inactive' : 'active';
         $testimonial->update(['status' => $newStatus]);
@@ -126,6 +141,9 @@ class TestimonialController extends Controller
      */
     public function toggleFeatured($id)
     {
+        if (config('goldeneye.phase_iv_testimonials') === true) {
+            return $this->nativeSimpleMutation((int) $id, 'featured');
+        }
         $testimonial = Testimonial::findOrFail($id);
         $testimonial->update(['is_featured' => ! $testimonial->is_featured]);
         $this->clearSiteCache();
@@ -138,6 +156,9 @@ class TestimonialController extends Controller
 
     public function destroy(string $id)
     {
+        if (config('goldeneye.phase_iv_testimonials') === true) {
+            return $this->nativeSimpleMutation((int) $id, 'delete');
+        }
         $testimonial = Testimonial::findOrFail($id);
 
         $path = $testimonial->photo;
@@ -147,5 +168,70 @@ class TestimonialController extends Controller
         Alert::success('Success', 'Testimonial permanently deleted.');
 
         return back();
+    }
+
+    private function saveNativeTestimonial(TestimonialRequest $request, ?int $id = null): RedirectResponse
+    {
+        $validated = $request->validated();
+        $receipt = $validated['mutation_id'];
+        $actor = 'user:'.$request->user()->getAuthIdentifier();
+        if (array_key_exists('testimonial_revision', $validated)) {
+            $validated['_expected_revision'] = (int) $validated['testimonial_revision'];
+            unset($validated['testimonial_revision']);
+        }
+        $asset = null;
+        unset($validated['photo'], $validated['course_name']);
+        try {
+            if ($request->hasFile('photo')) {
+                $media = app(ManagedCourseMedia::class);
+                $asset = $request->replayReceipt() !== null
+                    ? $media->replayImage($request->file('photo'), $receipt, $actor, 'testimonial')
+                    : $media->stage($request->file('photo'), $receipt, $actor, 'testimonial');
+            }
+            $legacyPath = $validated['photo_path'] ?? null;
+            unset($validated['mutation_id'], $validated['mutation_scope'], $validated['photo_path'], $validated['remove_photo']);
+            $validated['is_featured'] = $request->boolean('is_featured');
+            if ($asset === null && $request->boolean('remove_photo')) {
+                $validated['photo'] = null;
+            } elseif ($asset === null && filled($legacyPath)) {
+                $validated['photo'] = $this->normalizePublicAssetPath($legacyPath);
+            }
+            app(CourseMutation::class)->saveTestimonial($receipt, $actor, $id, $validated, $asset);
+        } catch (CourseMutationRejected $exception) {
+            if ($exception->field === 'testimonial') {
+                abort(404);
+            }
+            throw ValidationException::withMessages([$exception->field => $exception->getMessage()]);
+        }
+        $pending = app(CourseCacheInvalidation::class)->flush('testimonial')['pending'];
+        $message = 'Testimonial saved.'.($pending ? ' The public cache refresh is pending.' : '');
+        Alert::success('Success', $message);
+
+        return redirect()->route('admin.testimonials.index')->with('status', $message);
+    }
+
+    private function nativeSimpleMutation(int $id, string $operation): RedirectResponse
+    {
+        $delete = $operation === 'delete';
+        $validated = request()->validate(['mutation_id' => ['required', 'uuid'], 'mutation_scope' => ['required', 'in:'.CourseMutation::TestimonialScope]]);
+        $actor = 'user:'.request()->user()->getAuthIdentifier();
+        try {
+            $mutation = app(CourseMutation::class);
+            if ($delete) {
+                $mutation->deleteTestimonial($validated['mutation_id'], $actor, $id);
+            } else {
+                $mutation->toggleTestimonial($validated['mutation_id'], $actor, $id, $operation === 'featured');
+            }
+        } catch (CourseMutationRejected $exception) {
+            if ($exception->field === 'testimonial') {
+                abort(404);
+            }
+            throw ValidationException::withMessages([$exception->field => $exception->getMessage()]);
+        }
+        $pending = app(CourseCacheInvalidation::class)->flush('testimonial')['pending'];
+        $message = ($delete ? 'Testimonial deleted. Unused media will be cleaned up later.' : 'Testimonial status updated.').($pending ? ' The public cache refresh is pending.' : '');
+        Alert::success('Success', $message);
+
+        return back()->with('status', $message);
     }
 }

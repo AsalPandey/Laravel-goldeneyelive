@@ -41,6 +41,12 @@ class ReleaseContainment
             return false;
         }
         [$controller, $method] = explode('@', $action, 2);
+        if ($controller === TestimonialController::class && config('goldeneye.phase_iv_testimonials') === true) {
+            return false;
+        }
+        if ($controller === TestimonialController::class && in_array($method, ['toggleStatus', 'toggleFeatured'], true)) {
+            return $request->method() === 'PATCH';
+        }
         if ($controller === TeacherController::class && config('goldeneye.phase_iv_teachers') === true) {
             return false;
         }
@@ -92,7 +98,7 @@ class ReleaseContainment
     /** Only audited inputs and the exact existing media reference may enter this path. */
     private function courseUpdateChangesMedia(Request $request, mixed $id): bool
     {
-        $allowed = (config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) ? [...self::COURSE_CONTENT_INPUTS, 'mutation_id', 'mutation_scope'] : self::COURSE_CONTENT_INPUTS;
+        $allowed = (config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) ? [...self::COURSE_CONTENT_INPUTS, 'mutation_id', 'mutation_scope'] : self::COURSE_CONTENT_INPUTS;
         if ($request->allFiles() !== [] || array_diff(array_keys($request->input()), $allowed) !== []) {
             return true;
         }
@@ -105,7 +111,7 @@ class ReleaseContainment
         if (! is_int($id) && ! is_string($id)) {
             return true;
         }
-        if ((config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) && blank($request->input('photo_path'))) {
+        if ((config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) && blank($request->input('photo_path'))) {
             return false;
         }
         $course = Course::query()->select(['id', 'photo'])->find($id);

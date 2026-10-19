@@ -160,6 +160,9 @@ class CoursesController extends Controller
             ->orderByDesc('is_featured')
             ->latest()
             ->first();
+        if ($testimonial !== null && ! $testimonial->hasPresentation()) {
+            $testimonial = null;
+        }
 
         $helpfulBlogs = $course->blogs()
             ->publiclyVisible()

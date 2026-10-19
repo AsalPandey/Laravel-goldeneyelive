@@ -19,6 +19,10 @@ final class CourseMutation
 
     public const BlogScope = 'blog/v1';
 
+    public const TestimonialScope = 'testimonial/v1';
+
+    private const TestimonialFields = ['student_name', 'course_name', 'course_id', 'photo', 'content', 'rating', 'status', 'is_featured'];
+
     public const TeacherScope = 'teacher/v1';
 
     private const TeacherFields = ['name', 'designation', 'photo', 'bio', 'facebook_url', 'linkedin_url', 'status', 'is_featured', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary', 'schema_markup'];
@@ -62,7 +66,7 @@ final class CourseMutation
         $state = NativeMutationBoundary::enter();
         try {
             $connection = $this->profile->open();
-            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)), $receipt]);
+            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog === 'testimonial' ? self::TestimonialScope : ($blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope))), $receipt]);
             if ($row === null || $row['actor'] !== $actor || $row['action'] !== $action || $row['payload_hash'] !== $payloadHash || $row['completed_at'] === null || $row['result'] === null) {
                 return null;
             }
@@ -84,8 +88,8 @@ final class CourseMutation
         $state = NativeMutationBoundary::enter();
         try {
             $connection = $this->profile->open();
-            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)), $receipt]);
-            if ($row === null || $row['actor'] !== $actor || $row['action'] !== ($blog === 'teacher' ? 'teacher.save' : ($blog === 'category' ? 'category.save' : ($blog ? 'blog.save' : 'course.save'))) || $row['completed_at'] === null || $row['result'] === null) {
+            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog === 'testimonial' ? self::TestimonialScope : ($blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope))), $receipt]);
+            if ($row === null || $row['actor'] !== $actor || $row['action'] !== ($blog === 'testimonial' ? 'testimonial.save' : ($blog === 'teacher' ? 'teacher.save' : ($blog === 'category' ? 'category.save' : ($blog ? 'blog.save' : 'course.save')))) || $row['completed_at'] === null || $row['result'] === null) {
                 return null;
             }
 
@@ -201,6 +205,26 @@ final class CourseMutation
     /** @param array<string, string|int|bool|null> $attributes
      * @return array<string, mixed>
      */
+    public function saveTestimonial(string $receipt, string $actor, ?int $testimonialId, array $attributes, ?string $photoAssetId = null, ?CourseCallerContext $caller = null): array
+    {
+        return $this->mutate('testimonial.save', $receipt, $actor, $testimonialId, $attributes, null, $photoAssetId, $caller);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteTestimonial(string $receipt, string $actor, int $testimonialId, ?CourseCallerContext $caller = null): array
+    {
+        return $this->mutate('testimonial.delete', $receipt, $actor, $testimonialId, [], null, null, $caller);
+    }
+
+    /** @return array<string, mixed> */
+    public function toggleTestimonial(string $receipt, string $actor, int $testimonialId, bool $featured = false): array
+    {
+        return $this->mutate($featured ? 'testimonial.featured' : 'testimonial.toggle', $receipt, $actor, $testimonialId, [], null, null, null);
+    }
+
+    /** @param array<string, string|int|bool|null> $attributes
+     * @return array<string, mixed>
+     */
     public function saveTeacher(string $receipt, string $actor, ?int $teacherId, array $attributes, ?string $photoAssetId = null, ?CourseCallerContext $caller = null): array
     {
         return $this->mutate('teacher.save', $receipt, $actor, $teacherId, $attributes, null, $photoAssetId, $caller);
@@ -239,7 +263,7 @@ final class CourseMutation
         try {
             $connection = $this->profile->open();
             $statement = $connection->prepare('SELECT id FROM cms_mutations WHERE scope=? AND cache_pending=1 AND completed_at IS NOT NULL ORDER BY id LIMIT 100');
-            $statement->execute([$blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope))]);
+            $statement->execute([$blog === 'testimonial' ? self::TestimonialScope : ($blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)))]);
 
             return $statement->fetchAll(PDO::FETCH_COLUMN);
         } finally {
@@ -257,7 +281,7 @@ final class CourseMutation
         try {
             $connection = $this->profile->open();
             foreach ($receipts as $receipt) {
-                self::statement($connection, 'UPDATE cms_mutations SET cache_pending=0 WHERE scope=? AND id=? AND completed_at IS NOT NULL', [$blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)), $receipt]);
+                self::statement($connection, 'UPDATE cms_mutations SET cache_pending=0 WHERE scope=? AND id=? AND completed_at IS NOT NULL', [$blog === 'testimonial' ? self::TestimonialScope : ($blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope))), $receipt]);
             }
         } finally {
             $connection = null;
@@ -281,10 +305,11 @@ final class CourseMutation
         $blog = in_array($action, ['blog.save', 'blog.delete', 'blog.toggle', 'blog.inverse'], true);
         $category = in_array($action, ['category.save', 'category.delete', 'category.toggle'], true);
         $teacher = in_array($action, ['teacher.save', 'teacher.delete', 'teacher.toggle', 'teacher.featured'], true);
-        $scope = $teacher ? self::TeacherScope : ($category ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope));
-        $receiptAction = ($blog || $category || $teacher) ? $action : 'course.'.$action;
+        $testimonial = in_array($action, ['testimonial.save', 'testimonial.delete', 'testimonial.toggle', 'testimonial.featured'], true);
+        $scope = $testimonial ? self::TestimonialScope : ($teacher ? self::TeacherScope : ($category ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)));
+        $receiptAction = ($blog || $category || $teacher || $testimonial) ? $action : 'course.'.$action;
         foreach ($attributes as $field => $value) {
-            if (! in_array($field, $teacher ? [...self::TeacherFields, '_expected_revision'] : ($category ? self::CategoryFields : ($blog ? [...self::BlogFields, '_slug_input', '_publish_now'] : ($inverseFaq ? self::FaqFields : self::FIELDS))), true) || (! is_scalar($value) && $value !== null) || is_float($value)) {
+            if (! in_array($field, $testimonial ? [...self::TestimonialFields, '_expected_revision'] : ($teacher ? [...self::TeacherFields, '_expected_revision'] : ($category ? self::CategoryFields : ($blog ? [...self::BlogFields, '_slug_input', '_publish_now'] : ($inverseFaq ? self::FaqFields : self::FIELDS)))), true) || (! is_scalar($value) && $value !== null) || is_float($value)) {
                 throw new InvalidArgumentException('Unsupported Course field or value.');
             }
             if (is_string($value) && PublicAsset::isManagedPath($value)) {
@@ -348,7 +373,9 @@ final class CourseMutation
                 $result = self::decodeResult($existing['result']);
             }
             if (! isset($result)) {
-                $result = $teacher
+                $result = $testimonial
+                    ? $this->writeTestimonial($connection, $action, $courseId, $attributes, $photoAssetId, $documentId, $incarnation, $now)
+                    : ($teacher
                     ? $this->writeTeacher($connection, $action, $courseId, $attributes, $photoAssetId, $documentId, $incarnation, $now)
                     : ($category
                     ? $this->writeCategory($connection, $action, $courseId, $attributes, $photoAssetId, $documentId, $incarnation, $now)
@@ -358,7 +385,7 @@ final class CourseMutation
                     ? $this->writeBlog($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now)
                     : ($inverseFaq
                     ? $this->writeFaq($connection, $action, $courseId, $attributes, $faqIds ?? [], $now)
-                    : $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now)))));
+                    : $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now))))));
                 self::statement($connection, 'UPDATE cms_mutations SET result=?,completed_at=?,cache_pending=1 WHERE scope=? AND id=?', [json_encode($result, JSON_THROW_ON_ERROR), $now, $scope, $receipt]);
             }
             if ($caller === null) {
@@ -624,6 +651,114 @@ final class CourseMutation
      * @param  array<string, string|int|bool|null>  $attributes
      * @return array<string, mixed>
      */
+    /**
+     * Lock both observed and selected Courses before the Testimonial. Reassignment races
+     * reject before writing rather than taking a newly discovered Course lock in reverse order.
+     *
+     * @param  array<string, string|int|bool|null>  $attributes
+     * @return array<string, mixed>
+     */
+    private function writeTestimonial(PDO $connection, string $action, ?int $testimonialId, array $attributes, ?string $photoAssetId, string $documentId, string $incarnation, string $now): array
+    {
+        $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
+        $observed = $testimonialId === null ? null : self::row($connection, 'SELECT course_id FROM testimonials WHERE id=?', [$testimonialId]);
+        $selectedCourse = array_key_exists('course_id', $attributes) ? $attributes['course_id'] : ($observed['course_id'] ?? null);
+        $courseIds = [];
+        foreach ([$observed['course_id'] ?? null, $selectedCourse] as $id) {
+            if ($id !== null && ! in_array((int) $id, $courseIds, true)) {
+                $courseIds[] = (int) $id;
+            }
+        }
+        sort($courseIds, SORT_NUMERIC);
+        $selectedName = null;
+        foreach ($courseIds as $id) {
+            $course = self::row($connection, 'SELECT name FROM courses WHERE id=?'.$lock, [$id]);
+            if ($id == $selectedCourse) {
+                if ($course === null) {
+                    throw new CourseMutationRejected('course_id', 'The selected course no longer exists.');
+                }
+                $selectedName = $course['name'];
+            }
+        }
+        $old = $testimonialId === null ? null : self::row($connection, 'SELECT * FROM testimonials WHERE id=?'.$lock, [$testimonialId]);
+        if ($testimonialId !== null && $old === null) {
+            throw new CourseMutationRejected('testimonial', 'The testimonial no longer exists.');
+        }
+        if (($old['course_id'] ?? null) != ($observed['course_id'] ?? null)) {
+            throw new CourseMutationRejected('course_id', 'The course assignment changed concurrently. Reload the testimonial before saving again.');
+        }
+        if (array_key_exists('_expected_revision', $attributes)) {
+            if (! is_int($attributes['_expected_revision']) || $attributes['_expected_revision'] !== (int) ($old['content_revision'] ?? 0)) {
+                throw new CourseMutationRejected('testimonial_revision', 'This testimonial was changed by another edit. Reload it before saving again.');
+            }
+            unset($attributes['_expected_revision']);
+        }
+        if ($action === 'testimonial.delete') {
+            self::statement($connection, 'DELETE FROM testimonials WHERE id=?', [$testimonialId]);
+
+            return ['id' => $testimonialId, 'document_id' => null, 'state' => 'Provisional'];
+        }
+        if ($action === 'testimonial.toggle') {
+            $attributes['status'] = $old['status'] === 'active' ? 'inactive' : 'active';
+        }
+        if ($action === 'testimonial.featured') {
+            $attributes['is_featured'] = ! $old['is_featured'];
+        }
+        if ($selectedCourse !== null) {
+            $attributes['course_name'] = $selectedName;
+        }
+        if ($photoAssetId !== null) {
+            $asset = self::row($connection, 'SELECT object_key FROM cms_media_assets WHERE id=? AND state=?'.$lock, [$photoAssetId, 'Ready']);
+            if ($asset === null) {
+                throw new CourseMutationRejected('photo', 'The uploaded image is no longer available. Please select it again.');
+            }
+            $attributes['photo'] = 'cms-managed/'.$asset['object_key'];
+        } elseif ($old !== null && ! array_key_exists('photo', $attributes)) {
+            $photoAssetId = $old['photo_asset_id'];
+        }
+        $data = $old === null ? $attributes : array_replace(array_intersect_key($old, array_flip(self::TestimonialFields)), $attributes);
+        $data += ['course_id' => null, 'course_name' => null, 'status' => 'active', 'is_featured' => 0, 'photo' => null, 'rating' => 5];
+        if (! is_string($data['student_name'] ?? null) || trim($data['student_name']) === '' || mb_strlen($data['student_name']) > 255) {
+            throw new CourseMutationRejected('student_name', 'Please enter a student name of at most 255 characters.');
+        }
+        if (! is_string($data['content'] ?? null) || trim($data['content']) === '' || mb_strlen($data['content']) > 10000) {
+            throw new CourseMutationRejected('content', 'Please enter the original quote of at most 10000 characters.');
+        }
+        if (filter_var($data['rating'], FILTER_VALIDATE_INT) === false || $data['rating'] < 1 || $data['rating'] > 5) {
+            throw new CourseMutationRejected('rating', 'Rating must be an integer from 1 to 5.');
+        }
+        if (! in_array($data['status'], ['active', 'inactive'], true)) {
+            throw new CourseMutationRejected('status', 'Testimonial status must be active or inactive.');
+        }
+        $data['owner_incarnation'] = $old['owner_incarnation'] ?? $incarnation;
+        $data['content_revision'] = ($old['content_revision'] ?? 0) + 1;
+        $data['photo_asset_id'] = $photoAssetId;
+        $data['created_at'] = $old['created_at'] ?? $now;
+        $data['updated_at'] = $now;
+        if ($old === null) {
+            self::insert($connection, 'testimonials', $data);
+            $testimonialId = (int) $connection->lastInsertId();
+        } else {
+            self::update($connection, 'testimonials', $data, $testimonialId);
+        }
+        $payload = json_encode(array_intersect_key($data, array_flip(self::TestimonialFields)), JSON_THROW_ON_ERROR);
+        $manifest = $photoAssetId === null ? [] : [['asset' => $photoAssetId, 'slot' => 'photo']];
+        self::insert($connection, 'cms_content_documents', [
+            'id' => $documentId, 'state' => 'Ready', 'owner_type' => 'testimonial', 'owner_key' => (string) $testimonialId,
+            'owner_incarnation' => $data['owner_incarnation'], 'revision' => $data['content_revision'],
+            'coverage_version' => 1, 'payload' => $payload, 'payload_hash' => hash('sha256', $payload),
+            'manifest_hash' => hash('sha256', json_encode($manifest, JSON_THROW_ON_ERROR)),
+        ]);
+        self::statement($connection, 'INSERT INTO cms_document_admissions (document_id) VALUES (?)', [$documentId]);
+        if ($photoAssetId !== null) {
+            self::statement($connection, 'INSERT INTO cms_media_references (document_id,asset_id,slot) VALUES (?,?,?)', [$documentId, $photoAssetId, 'photo']);
+        }
+        self::statement($connection, 'UPDATE testimonials SET current_document_id=? WHERE id=?', [$documentId, $testimonialId]);
+
+        return ['id' => $testimonialId, 'document_id' => $documentId, 'state' => 'Provisional',
+            'attributes' => $data + ['id' => $testimonialId, 'current_document_id' => $documentId]];
+    }
+
     private function writeTeacher(PDO $connection, string $action, ?int $teacherId, array $attributes, ?string $photoAssetId, string $documentId, string $incarnation, string $now): array
     {
         $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
@@ -844,6 +979,9 @@ final class CourseMutation
             throw new CourseMutationRejected('course', 'The Course no longer exists.');
         }
         if ($action === 'delete') {
+            foreach (self::ids($connection, 'SELECT id FROM testimonials WHERE course_id=? AND current_document_id IS NOT NULL ORDER BY id', [$courseId]) as $testimonialId) {
+                $this->writeTestimonial($connection, 'testimonial.save', $testimonialId, ['course_id' => null], null, self::uuid(), self::uuid(), $now);
+            }
             self::statement($connection, 'DELETE FROM slug_redirects WHERE redirectable_type=? AND redirectable_id=?', ['App\\Models\\Course', $courseId]);
             self::statement($connection, 'DELETE FROM courses WHERE id=?', [$courseId]);
 
@@ -933,7 +1071,12 @@ final class CourseMutation
             }
         }
         self::statement($connection, 'UPDATE join_now_queries SET course=?,course_slug=? WHERE course_id=?', [$data['name'], $data['slug'], $courseId]);
-        self::statement($connection, 'UPDATE testimonials SET course_name=? WHERE course_id=?', [$data['name'], $courseId]);
+        self::statement($connection, 'UPDATE testimonials SET course_name=? WHERE course_id=? AND current_document_id IS NULL', [$data['name'], $courseId]);
+        if ($old !== null && $old['name'] !== $data['name']) {
+            foreach (self::ids($connection, 'SELECT id FROM testimonials WHERE course_id=? AND current_document_id IS NOT NULL ORDER BY id', [$courseId]) as $testimonialId) {
+                $this->writeTestimonial($connection, 'testimonial.save', $testimonialId, ['course_name' => $data['name']], null, self::uuid(), self::uuid(), $now);
+            }
+        }
         $payload = json_encode(array_intersect_key($data, array_flip(self::FIELDS)), JSON_THROW_ON_ERROR);
         $manifest = $photoAssetId === null ? [] : [['asset' => $photoAssetId, 'slot' => 'photo']];
         self::insert($connection, 'cms_content_documents', [

@@ -77,7 +77,7 @@ class CourseController extends Controller
 
     public function store(CourseRequest $request)
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             return $this->saveNativeCourse($request);
         }
         $validated = $request->validated();
@@ -148,7 +148,7 @@ class CourseController extends Controller
 
     public function update(CourseRequest $request, int|string $id): RedirectResponse
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             return $this->saveNativeCourse($request, (int) $id);
         }
         $containment = app(ReleaseContainment::class);
@@ -246,7 +246,7 @@ class CourseController extends Controller
      */
     public function toggleStatus($id)
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             $pending = $this->nativeSimpleMutation((int) $id, [], toggle: 'status');
             Alert::success('Success', 'Course publication updated.'.($pending ? ' The public cache refresh is pending.' : ''));
 
@@ -267,7 +267,7 @@ class CourseController extends Controller
      */
     public function toggleFeatured($id)
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             $pending = $this->nativeSimpleMutation((int) $id, [], toggle: 'is_featured');
             Alert::success('Success', 'Course featured status updated.'.($pending ? ' The public cache refresh is pending.' : ''));
 
@@ -285,7 +285,7 @@ class CourseController extends Controller
 
     public function destroy($id)
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             $pending = $this->nativeSimpleMutation((int) $id, [], true);
             Alert::success('Success', 'Course deleted. Unused media will be cleaned up later.'.($pending ? ' The public cache refresh is pending.' : ''));
 

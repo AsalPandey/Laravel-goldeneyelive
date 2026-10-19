@@ -62,7 +62,11 @@
                             <div class="flex flex-col gap-2">
                                 @role('Admin')
                                 <form action="{{ route('admin.testimonials.toggle-status', $testimonial->id) }}" method="POST">
-                                    @csrf @method('PATCH')
+                                    @csrf
+                                    @if(config('goldeneye.phase_iv_testimonials') === true)
+                                        <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                                        <input type="hidden" name="mutation_scope" value="testimonial/v1">
+                                    @endif @method('PATCH')
                                     <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border {{ $testimonial->status === 'active' ? 'bg-green-50 text-green-700 border-green-100 hover:bg-green-100' : 'bg-red-50 text-red-700 border-red-100 hover:bg-red-100' }} px-2.5 py-1 text-[9px] font-black uppercase tracking-tighter transition-all shadow-sm w-24">
                                         <i class="fa {{ $testimonial->status === 'active' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>
                                         {{ $testimonial->status }}
@@ -73,7 +77,11 @@
                                 @endrole
                                 @role('Admin')
                                 <form action="{{ route('admin.testimonials.toggle-featured', $testimonial->id) }}" method="POST">
-                                    @csrf @method('PATCH')
+                                    @csrf
+                                    @if(config('goldeneye.phase_iv_testimonials') === true)
+                                        <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                                        <input type="hidden" name="mutation_scope" value="testimonial/v1">
+                                    @endif @method('PATCH')
                                     <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border {{ $testimonial->is_featured ? 'bg-[#C5A059]/10 text-[#A6803B] border-[#C5A059]/20 hover:bg-[#C5A059]/20' : 'bg-neutral-50 text-neutral-400 border-neutral-100 hover:bg-neutral-100' }} px-2.5 py-1 text-[9px] font-black uppercase tracking-tighter transition-all shadow-sm w-24">
                                         <i class="fa fa-star"></i>
                                         {{ $testimonial->is_featured ? 'Featured' : 'Regular' }}
@@ -96,7 +104,11 @@
                                 @endrole
                                 @role('Admin')
                                 <form action="{{ route('admin.testimonials.destroy', $testimonial->id) }}" method="POST" onsubmit="return confirm('Permanently delete this testimonial? This cannot be undone.')">
-                                    @csrf @method('DELETE')
+                                    @csrf
+                                    @if(config('goldeneye.phase_iv_testimonials') === true)
+                                        <input type="hidden" name="mutation_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                                        <input type="hidden" name="mutation_scope" value="testimonial/v1">
+                                    @endif @method('DELETE')
                                     <button type="submit" class="p-2.5 rounded-xl bg-neutral-100 border border-neutral-200 text-neutral-600 hover:text-red-500 hover:border-red-200 hover:shadow-lg transition-all">
                                         <i class="fa fa-trash-alt text-xs"></i>
                                     </button>

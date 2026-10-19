@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\CourseMutation;
 use App\Services\ManagedCourseMedia;
 use App\Support\CanonicalUrl;
+use App\Support\ManagedCategoryCourses;
 use App\Support\ManagedCourseBuilder;
 use App\Support\ManagedCourseQueryBuilder;
 use App\Support\ManagedCourseRelations;
@@ -87,12 +88,12 @@ class Course extends Model
 
     public function newEloquentBuilder(mixed $query): Builder
     {
-        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) ? new ManagedCourseBuilder($query) : parent::newEloquentBuilder($query);
+        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) ? new ManagedCourseBuilder($query) : parent::newEloquentBuilder($query);
     }
 
     public function saveOrIgnore(array $options = [], array|string|null $uniqueBy = null): bool
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             throw new LogicException('Use an explicit Course mutation identity for idempotent creation.');
         }
 
@@ -101,7 +102,7 @@ class Course extends Model
 
     public function push(): bool
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             throw new LogicException('Recursive Course graph writes require an admitted finite plan.');
         }
 
@@ -110,12 +111,12 @@ class Course extends Model
 
     public function pushQuietly(): bool
     {
-        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) ? $this->push() : parent::pushQuietly();
+        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) ? $this->push() : parent::pushQuietly();
     }
 
     protected function incrementOrDecrement(mixed $column, mixed $amount, mixed $extra, mixed $method): mixed
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             throw new LogicException('Use explicit Course attributes instead of an inherited numeric writer.');
         }
 
@@ -124,7 +125,7 @@ class Course extends Model
 
     protected function incrementOrDecrementEach(array $columns, array $extra, string $method): mixed
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             throw new LogicException('Use explicit Course attributes instead of an inherited numeric writer.');
         }
 
@@ -133,7 +134,7 @@ class Course extends Model
 
     public static function destroy(mixed $ids): int
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             throw new LogicException('Bulk Course deletion requires an admitted finite plan.');
         }
 
@@ -142,7 +143,7 @@ class Course extends Model
 
     protected function newBaseQueryBuilder(): \Illuminate\Database\Query\Builder
     {
-        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true)) {
+        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true && config('goldeneye.phase_iv_testimonials') !== true)) {
             return parent::newBaseQueryBuilder();
         }
         $connection = $this->getConnection();
@@ -152,7 +153,7 @@ class Course extends Model
 
     public function save(array $options = []): bool
     {
-        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true)) {
+        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true && config('goldeneye.phase_iv_testimonials') !== true)) {
             return parent::save($options);
         }
         $this->assertStandaloneAdapter();
@@ -183,17 +184,17 @@ class Course extends Model
 
     public function saveOrFail(array $options = []): bool
     {
-        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) ? $this->save($options) : parent::saveOrFail($options);
+        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) ? $this->save($options) : parent::saveOrFail($options);
     }
 
     public function saveQuietly(array $options = []): bool
     {
-        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) ? $this->save($options) : parent::saveQuietly($options);
+        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) ? $this->save($options) : parent::saveQuietly($options);
     }
 
     public function updateOrFail(array $attributes = [], array $options = []): bool
     {
-        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true)) {
+        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true && config('goldeneye.phase_iv_testimonials') !== true)) {
             return parent::updateOrFail($attributes, $options);
         }
         if (! $this->exists) {
@@ -205,7 +206,7 @@ class Course extends Model
 
     public function delete(): ?bool
     {
-        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true)) {
+        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true && config('goldeneye.phase_iv_testimonials') !== true)) {
             return $this->deleteLegacyCourse();
         }
         $this->assertStandaloneAdapter();
@@ -229,17 +230,17 @@ class Course extends Model
 
     public function deleteOrFail(): bool
     {
-        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) ? (bool) $this->delete() : $this->deleteLegacyCourseOrFail();
+        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) ? (bool) $this->delete() : $this->deleteLegacyCourseOrFail();
     }
 
     public function deleteQuietly(): ?bool
     {
-        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) ? $this->delete() : parent::deleteQuietly();
+        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) ? $this->delete() : parent::deleteQuietly();
     }
 
     private function assertStandaloneAdapter(bool $requireKnownState = true): void
     {
-        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true)) {
+        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true && config('goldeneye.phase_iv_testimonials') !== true)) {
             return;
         }
         if (($requireKnownState && $this->nativeRequiresReload) || NativeMutationBoundary::active() || $this->getConnection()->transactionLevel() > 0) {
@@ -256,7 +257,7 @@ class Course extends Model
         if ($this->nativeRequiresReload && is_string($key) && in_array($key, $this->fillable, true)) {
             throw new LogicException('Refresh the Course after its uncertain native outcome.');
         }
-        if (is_string($key) && (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)
+        if (is_string($key) && (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)
             && request()->route() !== null
             && ($this->attributes['current_document_id'] ?? null) !== null
             && in_array($key, $this->fillable, true)) {
@@ -308,7 +309,7 @@ class Course extends Model
 
     public function hasPresentation(): bool
     {
-        return (config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true)
+        return (config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true && config('goldeneye.phase_iv_testimonials') !== true)
             || ($this->attributes['current_document_id'] ?? null) === null
             || $this->getAttribute('slug') !== null;
     }
@@ -319,7 +320,7 @@ class Course extends Model
         if (config('goldeneye.phase_iv_blog') === true && $table === 'blog_course') {
             $using = ReadOnlyCourseFaqPivot::class;
         }
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) && $table === 'course_faq') {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) && $table === 'course_faq') {
             $using = ReadOnlyCourseFaqPivot::class;
         }
 
@@ -328,7 +329,7 @@ class Course extends Model
 
     public function faqs(): BelongsToMany
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             $related = new FAQ;
 
             return (new ManagedCourseRelations($related->newQuery(), $this, 'course_faq', 'course_id', 'faq_id', 'id', 'id', 'faqs'))->using(ReadOnlyCourseFaqPivot::class);
@@ -356,6 +357,13 @@ class Course extends Model
 
     public function testimonials(): HasMany
     {
+        if (config('goldeneye.phase_iv_testimonials') === true) {
+            $related = new Testimonial;
+            $related->setConnection($this->getConnectionName());
+
+            return new ManagedCategoryCourses($related->newQuery(), $this, 'testimonials.course_id', 'id');
+        }
+
         return $this->hasMany(Testimonial::class);
     }
 

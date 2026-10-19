@@ -39,7 +39,7 @@ class SiteController extends Controller
                 ->map(fn (array $item): object => json_decode(json_encode($item), false, 512, JSON_THROW_ON_ERROR)))
             ->all();
 
-        if (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) {
+        if (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) {
             $viewData['courses'] = Course::publiclyVisible()->salesOrdered()->limit(6)->get()
                 ->filter(static fn (Course $course): bool => $course->hasPresentation());
         }
@@ -54,6 +54,11 @@ class SiteController extends Controller
 
         if (config('goldeneye.phase_iv_teachers') === true) {
             $viewData['teachers'] = Teacher::where('status', 'active')->orderByDesc('is_featured')->latest()->limit(4)->get()->filter(static fn (Teacher $teacher): bool => $teacher->hasPresentation());
+        }
+
+        if (config('goldeneye.phase_iv_testimonials') === true) {
+            $viewData['testimonials'] = Testimonial::where('status', 'active')->with('course:id,name')->orderByDesc('is_featured')->latest()->limit(6)->get()
+                ->filter(static fn (Testimonial $testimonial): bool => $testimonial->hasPresentation());
         }
 
         return view('site.index', $viewData);

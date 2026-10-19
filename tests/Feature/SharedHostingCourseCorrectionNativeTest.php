@@ -126,7 +126,7 @@ final class SharedHostingCourseCorrectionNativeTest extends TestCase
     #[DataProvider('engines')]
     public function test_engine_admission_and_qualified_history_rollback(string $driver, bool $nonTransactional): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 5, '--force' => true, '--no-interaction' => true])->assertExitCode(0);
+        $this->artisan('migrate:rollback', ['--step' => 6, '--force' => true, '--no-interaction' => true])->assertExitCode(0);
         if ($nonTransactional) {
             $this->assertSame('latin1', config('database.connections.mysql.charset'), 'Use a disposable legacy latin1 fixture for MyISAM index width.');
             DB::statement('ALTER TABLE slug_redirects ENGINE=MyISAM');
@@ -149,6 +149,8 @@ final class SharedHostingCourseCorrectionNativeTest extends TestCase
         }
         $migration->up();
         $this->assertTrue(Schema::hasColumn('courses', 'current_document_id'));
+        $testimonials = require base_path('database/migrations/2026_10_19_175257_add_managed_document_authority_to_testimonials.php');
+        $testimonials->up();
         $course = Course::factory()->create(['slug' => 'engine-original']);
         $id = (int) $course->id;
         $receipt = (string) Str::uuid();

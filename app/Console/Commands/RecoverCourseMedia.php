@@ -17,7 +17,7 @@ class RecoverCourseMedia extends Command
      */
     public function handle(): int
     {
-        if (config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_blog') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true) {
+        if (config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_blog') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true && config('goldeneye.phase_iv_testimonials') !== true) {
             $this->error('The Phase IV Course implementation is not enabled.');
 
             return self::FAILURE;
@@ -28,9 +28,10 @@ class RecoverCourseMedia extends Command
         $blogCacheResult = config('goldeneye.phase_iv_blog') === true ? $cache->flush(true) : null;
         $categoryCacheResult = config('goldeneye.phase_iv_categories') === true ? $cache->flush('category') : null;
         $teacherCacheResult = config('goldeneye.phase_iv_teachers') === true ? $cache->flush('teacher') : null;
+        $testimonialCacheResult = config('goldeneye.phase_iv_testimonials') === true ? $cache->flush('testimonial') : null;
         $mediaResult = $media->collect((int) $this->option('limit'));
-        $this->line(json_encode(['teacher_cache' => $teacherCacheResult, 'category_cache' => $categoryCacheResult, 'cache' => $cacheResult, 'media' => $mediaResult, ...($blogCacheResult === null ? [] : ['blog_cache' => $blogCacheResult])], JSON_THROW_ON_ERROR));
+        $this->line(json_encode(['testimonial_cache' => $testimonialCacheResult, 'teacher_cache' => $teacherCacheResult, 'category_cache' => $categoryCacheResult, 'cache' => $cacheResult, 'media' => $mediaResult, ...($blogCacheResult === null ? [] : ['blog_cache' => $blogCacheResult])], JSON_THROW_ON_ERROR));
 
-        return ($teacherCacheResult['pending'] ?? false) || ($categoryCacheResult['pending'] ?? false) || $cacheResult['pending'] || ($blogCacheResult['pending'] ?? false) || $mediaResult['failed'] ? self::FAILURE : self::SUCCESS;
+        return ($testimonialCacheResult['pending'] ?? false) || ($teacherCacheResult['pending'] ?? false) || ($categoryCacheResult['pending'] ?? false) || $cacheResult['pending'] || ($blogCacheResult['pending'] ?? false) || $mediaResult['failed'] ? self::FAILURE : self::SUCCESS;
     }
 }

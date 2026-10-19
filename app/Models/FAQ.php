@@ -25,7 +25,7 @@ class FAQ extends Model
     /** @param array<string, mixed> $attributes */
     public function newPivot(Model $parent, array $attributes, mixed $table, mixed $exists, mixed $using = null): Pivot
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) && $table === 'course_faq') {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) && $table === 'course_faq') {
             $using = ReadOnlyCourseFaqPivot::class;
         }
 
@@ -34,7 +34,7 @@ class FAQ extends Model
 
     public function courses(): BelongsToMany
     {
-        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true)) {
+        if ((config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true)) {
             $related = new Course;
 
             return (new ManagedCourseRelations($related->newQuery(), $this, 'course_faq', 'faq_id', 'course_id', 'id', 'id', 'courses'))->using(ReadOnlyCourseFaqPivot::class);
@@ -45,7 +45,7 @@ class FAQ extends Model
 
     public function delete(): ?bool
     {
-        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true)) {
+        if ((config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true && config('goldeneye.phase_iv_testimonials') !== true)) {
             return parent::delete();
         }
         if (NativeMutationBoundary::active() || $this->getConnection()->transactionLevel() !== 0) {
@@ -67,6 +67,6 @@ class FAQ extends Model
 
     public function deleteOrFail(): ?bool
     {
-        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true) ? $this->delete() : parent::deleteOrFail();
+        return (config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true) ? $this->delete() : parent::deleteOrFail();
     }
 }

@@ -376,7 +376,7 @@ final class SharedHostingTeacherRestorationTest extends TestCase
     {
         $teacher = Teacher::factory()->create(['photo' => 'site/img/team-1.jpg']);
         $course = Course::factory()->create(['teacher_id' => $teacher->id]);
-        $this->artisan('migrate:rollback', ['--step' => 1, '--force' => true, '--no-interaction' => true])->assertExitCode(0);
+        $this->artisan('migrate:rollback', ['--step' => 2, '--force' => true, '--no-interaction' => true])->assertExitCode(0);
         $this->assertFalse(Schema::hasColumn('teachers', 'current_document_id'));
         $this->assertDatabaseHas('teachers', ['id' => $teacher->id, 'photo' => 'site/img/team-1.jpg']);
         $this->assertDatabaseHas('courses', ['id' => $course->id, 'teacher_id' => $teacher->id]);

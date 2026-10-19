@@ -8,6 +8,18 @@
         <div class="rounded-xl border border-neutral-200 bg-white p-8 shadow-sm dark:border-neutral-700 dark:bg-neutral-800">
             <form action="{{ route('admin.testimonials.update', $testimonial->id) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
                 @csrf @method('PUT')
+                @if(config('goldeneye.phase_iv_testimonials') === true)
+                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                    <input type="hidden" name="mutation_scope" value="testimonial/v1">
+                    <input type="hidden" name="testimonial_revision" value="{{ old('testimonial_revision', $testimonial->getRawOriginal('content_revision') ?? 0) }}">
+                @endif
+                @if($errors->any())
+                    <ul class="text-sm text-red-600" role="alert">
+                        @foreach($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                @endif
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
                         <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Student Name</label>
@@ -53,7 +65,7 @@
                             <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Update Photo (Optional)</label>
                             <input type="file" name="photo" class="block w-full text-sm text-neutral-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100">
                             <div class="flex items-center gap-2">
-                                <input type="text" name="photo_path" value="{{ old('photo_path', $testimonial->photo) }}" placeholder="OR Library Path: site/img/..." class="flex-1 rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-8 px-3 text-xs">
+                                <input type="text" name="photo_path" value="{{ old('photo_path', $testimonial->getRawOriginal('photo_asset_id') ? '' : $testimonial->getRawOriginal('photo')) }}" placeholder="OR Library Path: site/img/..." class="flex-1 rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-8 px-3 text-xs">
                                 <button type="button" onclick="openMediaVault('photo_path', 'testimonial_photo_preview')" class="text-[10px] font-black text-white bg-neutral-900 px-3 py-1 rounded-md uppercase hover:bg-orange-600 transition-all">
                                      Pick
                                  </button>
