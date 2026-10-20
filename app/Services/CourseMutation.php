@@ -757,9 +757,10 @@ final class CourseMutation
             $contentChanged = $contentChanged || ($old !== null && (string) ($old[$field] ?? '') !== (string) ($data[$field] ?? ''));
         }
         $data['display_version'] = $old === null ? 1 : ((int) $old['display_version'] + (int) ($activation || $contentChanged || $reset));
-        if ($activation && ($data['starts_at'] === null || $data['starts_at'] <= $now) && ($data['expires_at'] === null || $data['expires_at'] >= $now)) {
+        $publicationDecisionTime = gmdate('Y-m-d H:i:s');
+        if ($activation && ($data['starts_at'] === null || $data['starts_at'] <= $publicationDecisionTime) && ($data['expires_at'] === null || $data['expires_at'] >= $publicationDecisionTime)) {
             $surface = $data['display_type'] === 'bar' ? ['bar', 'bar'] : ['popup', 'standard'];
-            $peers = self::ids($connection, 'SELECT id FROM notices WHERE status=? AND display_type IN (?,?) AND id<>? AND (starts_at IS NULL OR starts_at<=?) AND (expires_at IS NULL OR expires_at>=?) ORDER BY id'.$lock, ['active', ...$surface, $noticeId ?? 0, $now, $now]);
+            $peers = self::ids($connection, 'SELECT id FROM notices WHERE status=? AND display_type IN (?,?) AND id<>? AND (starts_at IS NULL OR starts_at<=?) AND (expires_at IS NULL OR expires_at>=?) ORDER BY id'.$lock, ['active', ...$surface, $noticeId ?? 0, $publicationDecisionTime, $publicationDecisionTime]);
             foreach ($peers as $peerId) {
                 $this->writeNotice($connection, 'notice.save', $peerId, ['status' => 'inactive'], null, self::uuid(), self::uuid(), $now);
             }

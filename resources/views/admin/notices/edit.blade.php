@@ -192,7 +192,7 @@
                     </div>
                     <div class="flex items-center gap-3 bg-neutral-50 p-4 rounded-xl">
                         <span class="text-[10px] font-black uppercase text-neutral-400 shrink-0">OR Library Path</span>
-                        <input type="text" name="image_path" value="{{ old('image_path', \App\Support\PublicAsset::isManagedPath($notice->getRawOriginal('image')) ? '' : $notice->getRawOriginal('image')) }}" placeholder="site/img/carousel-1.png" class="flex-1 bg-white border-none rounded-lg p-2 text-xs font-mono text-neutral-600 focus:ring-1 focus:ring-orange-500">
+                        <input type="text" name="image_path" value="{{ old('image_path', \App\Support\PublicAsset::isManagedPath($notice->getRawOriginal('image') ?? '') ? '' : $notice->getRawOriginal('image')) }}" placeholder="site/img/carousel-1.png" class="flex-1 bg-white border-none rounded-lg p-2 text-xs font-mono text-neutral-600 focus:ring-1 focus:ring-orange-500">
                         <button type="button" onclick="openMediaVault('image_path', 'preview')" class="text-[10px] font-black text-white bg-neutral-900 px-4 py-2 rounded-lg uppercase hover:bg-orange-600 transition-all">
                             Pick from Library
                         </button>
