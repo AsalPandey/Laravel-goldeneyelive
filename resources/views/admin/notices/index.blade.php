@@ -45,7 +45,7 @@
                                     @if($notice->display_type === 'bar')
                                         <div class="flex h-full w-full items-center justify-center text-brand-gold" aria-hidden="true"><i class="fas fa-bullhorn text-2xl"></i></div>
                                     @else
-                                        <img class="h-full w-full object-cover transition-transform group-hover:scale-110" src="{{ \App\Support\PublicAsset::url($notice->image, 'site/img/carousel-1.png') }}" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" alt="{{ $notice->title }}">
+                                        <img class="h-full w-full object-cover transition-transform group-hover:scale-110" src="{{ $notice->imageUrl() }}" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" alt="{{ $notice->title }}">
                                     @endif
                                 </div>
                                 <div class="space-y-1.5">
@@ -108,7 +108,11 @@
                                 </a>
                                 @role('Admin')
                                 <form action="{{ route('admin.notices.toggle', $notice->id) }}" method="POST">
-                                    @csrf @method('PATCH')
+                                    @csrf
+                                    @if(config('goldeneye.phase_iv_notices') === true)
+                                        <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                                        <input type="hidden" name="mutation_scope" value="notice/v1">
+                                    @endif @method('PATCH')
                                     <button type="submit" aria-label="{{ $notice->status === 'active' ? 'Deactivate' : 'Activate' }} {{ $notice->title }}" class="min-h-10 rounded-xl border px-3 py-2 text-[10px] font-black uppercase tracking-wide transition-colors {{ $notice->status === 'active' ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100' : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}">{{ $notice->status === 'active' ? 'Deactivate' : 'Activate' }}</button>
                                 </form>
                                 @endrole
@@ -119,7 +123,11 @@
                                 @endrole
                                 @role('Admin')
                                 <form action="{{ route('admin.notices.destroy', $notice->id) }}" method="POST" onsubmit="return confirm('Permanently delete this notice? This cannot be undone.')">
-                                    @csrf @method('DELETE')
+                                    @csrf
+                                    @if(config('goldeneye.phase_iv_notices') === true)
+                                        <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                                        <input type="hidden" name="mutation_scope" value="notice/v1">
+                                    @endif @method('DELETE')
                                     <button type="submit" aria-label="Permanently delete {{ $notice->title }}" title="Delete notice" class="w-10 h-10 flex items-center justify-center rounded-2xl bg-zinc-100 text-neutral-600 hover:bg-rose-500 hover:text-white hover:shadow-lg transition-all border border-zinc-200 hover:border-rose-500">
                                         <i class="fa fa-trash-alt text-xs" aria-hidden="true"></i>
                                     </button>
@@ -168,7 +176,7 @@
                         @if($notice->display_type === 'bar')
                             <div class="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-brand-gold" aria-hidden="true"><i class="fas fa-bullhorn text-2xl"></i></div>
                         @else
-                            <img class="h-20 w-24 shrink-0 rounded-xl object-cover" src="{{ \App\Support\PublicAsset::url($notice->image, 'site/img/carousel-1.png') }}" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" alt="">
+                            <img class="h-20 w-24 shrink-0 rounded-xl object-cover" src="{{ $notice->imageUrl() }}" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" alt="">
                         @endif
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-start justify-between gap-2">
@@ -199,14 +207,22 @@
                         <a href="{{ route('admin.notices.preview', $notice) }}" target="_blank" class="flex-1 min-w-[70px] rounded-xl border border-zinc-200 px-3 py-2 text-center text-xs font-bold text-neutral-700 hover:bg-brand-gold hover:text-brand-dark" aria-label="Preview {{ $notice->title }}">Preview</a>
                         @role('Admin')
                             <form action="{{ route('admin.notices.toggle', $notice) }}" method="POST" class="flex-1 min-w-[70px]">
-                                @csrf @method('PATCH')
+                                @csrf
+                                @if(config('goldeneye.phase_iv_notices') === true)
+                                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                                    <input type="hidden" name="mutation_scope" value="notice/v1">
+                                @endif @method('PATCH')
                                 <button type="submit" class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-xs font-bold" aria-label="{{ $notice->status === 'active' ? 'Deactivate' : 'Activate' }} {{ $notice->title }}">
                                     {{ $notice->status === 'active' ? 'Deactivate' : 'Activate' }}
                                 </button>
                             </form>
                             <a href="{{ route('admin.notices.edit', $notice) }}" class="flex-1 min-w-[70px] rounded-xl border border-zinc-200 px-3 py-2 text-center text-xs font-bold" aria-label="Edit {{ $notice->title }}">Edit</a>
                             <form action="{{ route('admin.notices.destroy', $notice) }}" method="POST" onsubmit="return confirm('Permanently delete this notice? This cannot be undone.')" class="flex-1 min-w-[70px]">
-                                @csrf @method('DELETE')
+                                @csrf
+                                @if(config('goldeneye.phase_iv_notices') === true)
+                                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                                    <input type="hidden" name="mutation_scope" value="notice/v1">
+                                @endif @method('DELETE')
                                 <button type="submit" class="w-full rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700" aria-label="Permanently delete {{ $notice->title }}">Delete</button>
                             </form>
                         @endrole

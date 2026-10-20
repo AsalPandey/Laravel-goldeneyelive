@@ -6,14 +6,20 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Site\SiteController;
 use App\Http\Requests\Admin\NoticeRequest;
 use App\Models\Notice;
+use App\Services\CourseCacheInvalidation;
+use App\Services\CourseMutation;
+use App\Services\ManagedCourseMedia;
 use App\Support\CmsDateTime;
+use App\Support\CourseMutationRejected;
 use App\Traits\InteractsWithAssets;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Connection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use RealRashid\SweetAlert\Facades\Alert;
 
 class NoticeController extends Controller
@@ -51,6 +57,9 @@ class NoticeController extends Controller
 
     public function store(NoticeRequest $request)
     {
+        if (config('goldeneye.phase_iv_notices') === true) {
+            return $this->saveNativeNotice($request);
+        }
         $connection = DB::connection();
         $validated = $request->validated();
         $validated['display_type'] ??= 'popup';
@@ -124,6 +133,9 @@ class NoticeController extends Controller
 
     public function update(NoticeRequest $request, int|string $id): RedirectResponse
     {
+        if (config('goldeneye.phase_iv_notices') === true) {
+            return $this->saveNativeNotice($request, (int) $id);
+        }
         $owner = Notice::findOrFail($id)->getConnection();
 
         $validated = $request->validated();
@@ -206,6 +218,9 @@ class NoticeController extends Controller
      */
     public function toggleStatus(int|string $id): RedirectResponse
     {
+        if (config('goldeneye.phase_iv_notices') === true) {
+            return $this->nativeSimpleMutation((int) $id, 'status');
+        }
         $newStatus = $this->withPublicationLock(function () use ($id): string {
             return DB::transaction(function () use ($id): string {
                 $notice = Notice::query()->lockForUpdate()->findOrFail($id);
@@ -239,6 +254,9 @@ class NoticeController extends Controller
 
     public function destroy($id)
     {
+        if (config('goldeneye.phase_iv_notices') === true) {
+            return $this->nativeSimpleMutation((int) $id, 'delete');
+        }
         $notice = Notice::findOrFail($id);
         $image = $notice->image;
 
@@ -289,5 +307,80 @@ class NoticeController extends Controller
     private function withPublicationLock(callable $callback): mixed
     {
         return Cache::lock('notices:publication', 10)->block(5, $callback);
+    }
+
+    private function saveNativeNotice(NoticeRequest $request, ?int $id = null): RedirectResponse
+    {
+        $validated = $request->validated();
+        $receipt = $validated['mutation_id'];
+        $actor = 'user:'.$request->user()->getAuthIdentifier();
+        if (array_key_exists('notice_revision', $validated)) {
+            $validated['_expected_revision'] = (int) $validated['notice_revision'];
+            unset($validated['notice_revision']);
+        }
+        $asset = null;
+        unset($validated['image']);
+        $current = $id === null ? null : Notice::find($id);
+        foreach (['starts_at', 'expires_at'] as $field) {
+            if (array_key_exists($field, $validated)) {
+                $replayed = $request->replayReceipt()['attributes'][$field] ?? null;
+                $originalDate = is_string($replayed) ? CarbonImmutable::parse($replayed, 'UTC') : $current?->{$field};
+                $validated[$field] = CmsDateTime::fromStaffInput($validated[$field], $originalDate)?->format('Y-m-d H:i:s');
+            }
+        }
+        $validated['_reset_dismissal'] = $request->boolean('reset_dismissal');
+        unset($validated['reset_dismissal']);
+        try {
+            if ($request->hasFile('image')) {
+                $media = app(ManagedCourseMedia::class);
+                $asset = $request->replayReceipt() !== null
+                    ? $media->replayImage($request->file('image'), $receipt, $actor, 'notice')
+                    : $media->stage($request->file('image'), $receipt, $actor, 'notice');
+            }
+            $legacyPath = $validated['image_path'] ?? null;
+            unset($validated['mutation_id'], $validated['mutation_scope'], $validated['image_path'], $validated['remove_image']);
+            $validated['is_urgent'] = $request->boolean('is_urgent');
+            if ($asset === null && $request->boolean('remove_image')) {
+                $validated['image'] = null;
+            } elseif ($asset === null && filled($legacyPath)) {
+                $validated['image'] = $this->normalizePublicAssetPath($legacyPath);
+            }
+            app(CourseMutation::class)->saveNotice($receipt, $actor, $id, $validated, $asset);
+        } catch (CourseMutationRejected $exception) {
+            if ($exception->field === 'notice') {
+                abort(404);
+            }
+            throw ValidationException::withMessages([$exception->field => $exception->getMessage()]);
+        }
+        $pending = app(CourseCacheInvalidation::class)->flush('notice')['pending'];
+        $message = 'Notice saved.'.($pending ? ' The public cache refresh is pending.' : '');
+        Alert::success('Success', $message);
+
+        return redirect()->route('admin.notices.index')->with('status', $message);
+    }
+
+    private function nativeSimpleMutation(int $id, string $operation): RedirectResponse
+    {
+        $delete = $operation === 'delete';
+        $validated = request()->validate(['mutation_id' => ['required', 'uuid'], 'mutation_scope' => ['required', 'in:'.CourseMutation::NoticeScope]]);
+        $actor = 'user:'.request()->user()->getAuthIdentifier();
+        try {
+            $mutation = app(CourseMutation::class);
+            if ($delete) {
+                $mutation->deleteNotice($validated['mutation_id'], $actor, $id);
+            } else {
+                $mutation->toggleNotice($validated['mutation_id'], $actor, $id);
+            }
+        } catch (CourseMutationRejected $exception) {
+            if ($exception->field === 'notice') {
+                abort(404);
+            }
+            throw ValidationException::withMessages([$exception->field => $exception->getMessage()]);
+        }
+        $pending = app(CourseCacheInvalidation::class)->flush('notice')['pending'];
+        $message = ($delete ? 'Notice deleted. Unused media will be cleaned up later.' : 'Notice status updated.').($pending ? ' The public cache refresh is pending.' : '');
+        Alert::success('Success', $message);
+
+        return back()->with('status', $message);
     }
 }

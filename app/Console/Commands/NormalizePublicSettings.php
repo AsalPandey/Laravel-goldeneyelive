@@ -7,6 +7,7 @@ use App\Models\ServicePillar;
 use App\Models\SiteSetting;
 use App\Support\PublicCacheDependencies;
 use App\Support\PublicCtaContract;
+use App\Support\ReleaseContainment;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -68,6 +69,9 @@ class NormalizePublicSettings extends Command
     public function handle(): int
     {
         $dryRun = (bool) $this->option('dry-run');
+        if (! $dryRun) {
+            app(ReleaseContainment::class)->assertAdvancedOperationsAvailable();
+        }
         $rows = [];
         $changedSiteSettingKeys = [];
         $totalChanges = 0;

@@ -41,6 +41,12 @@ class ReleaseContainment
             return false;
         }
         [$controller, $method] = explode('@', $action, 2);
+        if ($controller === NoticeController::class && config('goldeneye.phase_iv_notices') === true) {
+            return false;
+        }
+        if ($controller === NoticeController::class && $method === 'toggleStatus') {
+            return $request->method() === 'PATCH';
+        }
         if ($controller === TestimonialController::class && config('goldeneye.phase_iv_testimonials') === true) {
             return false;
         }

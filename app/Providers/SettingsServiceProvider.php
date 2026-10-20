@@ -88,6 +88,14 @@ class SettingsServiceProvider extends ServiceProvider
                 ];
             });
 
+            if (config('goldeneye.phase_iv_notices') === true) {
+                $notices = Notice::query()->currentlyEligible()->inPublicPriority()->get()
+                    ->map(static fn (Notice $notice): ?array => $notice->presentation())->filter();
+                $viewData['activeNotice'] = $notices->first();
+                $viewData['activeNoticeBar'] = $notices->firstWhere('display_type', 'bar');
+                $viewData['activeNoticePopup'] = $notices->first(static fn (array $notice): bool => in_array($notice['display_type'] ?? 'popup', ['popup', 'standard'], true));
+            }
+
             if (config('goldeneye.phase_iv_categories') === true) {
                 $viewData['activeCategories'] = CourseCategory::publiclyVisible()->withCount(['courses' => fn ($query) => $query->publiclyVisible()])
                     ->orderBy('order_priority')->get()->filter(static fn (CourseCategory $category): bool => $category->hasPresentation())->toArray();

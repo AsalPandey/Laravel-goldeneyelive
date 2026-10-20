@@ -12,6 +12,7 @@ use App\Models\SiteSetting;
 use App\Models\Teacher;
 use App\Models\Testimonial;
 use App\Support\PublicCacheDependencies;
+use App\Support\ReleaseContainment;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -174,6 +175,9 @@ class NormalizeBrandCopy extends Command
     public function handle(): int
     {
         $dryRun = (bool) $this->option('dry-run');
+        if (! $dryRun) {
+            app(ReleaseContainment::class)->assertAdvancedOperationsAvailable();
+        }
         $rows = [];
         $totalChanges = 0;
 

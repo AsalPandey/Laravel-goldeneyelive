@@ -16,7 +16,14 @@
         </div>
 
         <form action="{{ route('admin.notices.update', $notice->id) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
-            @csrf @method('PUT')
+            @csrf
+            @if(config('goldeneye.phase_iv_notices') === true)
+                <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                <input type="hidden" name="mutation_scope" value="notice/v1">
+            @endif @method('PUT')
+            @if(config('goldeneye.phase_iv_notices') === true)
+                <input type="hidden" name="notice_revision" value="{{ old('notice_revision', $notice->getRawOriginal('content_revision') ?? 0) }}">
+            @endif
             @if($errors->any())
                 <div class="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800" role="alert">
                     <p class="text-xs font-black uppercase">Please correct these notice fields:</p>
@@ -177,7 +184,7 @@
                         <input type="file" name="image" id="imageInput" class="hidden" accept="image/*">
                         <div onclick="document.getElementById('imageInput').click()" 
                              class="w-full aspect-[16/9] bg-neutral-50 rounded-2xl border-2 border-dashed border-neutral-200 flex flex-col items-center justify-center gap-3 group-hover:border-orange-300 transition-all overflow-hidden relative">
-                            <img id="preview" src="{{ asset($notice->image) }}" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" class="absolute inset-0 w-full h-full object-cover">
+                            <img id="preview" src="{{ $notice->imageUrl() }}" onerror="this.src='{{ asset('site/img/carousel-1.png') }}'" class="absolute inset-0 w-full h-full object-cover">
                             <div class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all">
                                 <i class="fa fa-sync-alt text-3xl text-white"></i>
                             </div>
@@ -185,7 +192,7 @@
                     </div>
                     <div class="flex items-center gap-3 bg-neutral-50 p-4 rounded-xl">
                         <span class="text-[10px] font-black uppercase text-neutral-400 shrink-0">OR Library Path</span>
-                        <input type="text" name="image_path" value="{{ old('image_path', $notice->image) }}" placeholder="site/img/carousel-1.png" class="flex-1 bg-white border-none rounded-lg p-2 text-xs font-mono text-neutral-600 focus:ring-1 focus:ring-orange-500">
+                        <input type="text" name="image_path" value="{{ old('image_path', \App\Support\PublicAsset::isManagedPath($notice->getRawOriginal('image')) ? '' : $notice->getRawOriginal('image')) }}" placeholder="site/img/carousel-1.png" class="flex-1 bg-white border-none rounded-lg p-2 text-xs font-mono text-neutral-600 focus:ring-1 focus:ring-orange-500">
                         <button type="button" onclick="openMediaVault('image_path', 'preview')" class="text-[10px] font-black text-white bg-neutral-900 px-4 py-2 rounded-lg uppercase hover:bg-orange-600 transition-all">
                             Pick from Library
                         </button>

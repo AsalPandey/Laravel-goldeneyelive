@@ -67,7 +67,7 @@
 	            $noticeButtonText = strtolower($noticeButtonText) === 'ask for course guidance' ? 'Ask for Course Help' : $noticeButtonText;
 
 	            $version = ($notice->display_type ?? 'popup') === 'bar'
-	                ? sha1(json_encode($notice))
+	                ? ($notice->_notice_version ?? sha1(json_encode($notice)))
 	                : 'v'.($notice->display_version ?? 1);
 
 	            $excludedPaths = ['/join-now'];
@@ -86,7 +86,7 @@
 	                'subtitle' => $notice->subtitle,
 	                'button_text' => $noticeButtonText,
 	                'button_link' => $notice->link ?? $courseHelpPopupLink,
-	                'image' => \App\Support\PublicAsset::url($notice->image ?? null, 'site/img/carousel-1.png'),
+	                'image' => (method_exists($notice, 'imageUrl') ? $notice->imageUrl() : ($notice->image_url ?? \App\Support\PublicAsset::url($notice->image ?? null, 'site/img/carousel-1.png'))),
 	                'display_type' => $notice->display_type ?? 'popup',
 	                'dismiss_text' => $popupDismissText,
 	                'trigger_mode' => $notice->trigger_mode ?? 'delay_or_scroll',

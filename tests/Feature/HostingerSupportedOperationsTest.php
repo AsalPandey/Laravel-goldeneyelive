@@ -117,8 +117,8 @@ class HostingerSupportedOperationsTest extends TestCase
         $this->assertSame('inactive', $course->fresh()->status);
         $this->assertSame($path, $course->fresh()->photo);
         $notice = Notice::factory()->create(['status' => 'inactive']);
-        $this->patch('/admin/notices/'.$notice->id.'/toggle')->assertRedirect();
-        $this->assertSame('active', $notice->fresh()->status);
+        $this->patch('/admin/notices/'.$notice->id.'/toggle')->assertStatus(503);
+        $this->assertSame('inactive', $notice->fresh()->status);
     }
 
     public function test_clean_rollback_savepoints_callbacks_and_reconnect_work(): void

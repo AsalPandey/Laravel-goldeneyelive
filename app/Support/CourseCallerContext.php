@@ -165,6 +165,20 @@ final class CourseCallerContext
     /** @param array<string, string|int|bool|null> $attributes
      * @return array<string, mixed>
      */
+    public function saveNotice(CourseMutation $mutation, string $receipt, string $actor, ?int $noticeId, array $attributes, ?string $imageAssetId = null): array
+    {
+        return $this->applyCourse($mutation, false, $receipt, $actor, $noticeId, $attributes, null, $imageAssetId, 'notice');
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteNotice(CourseMutation $mutation, string $receipt, string $actor, int $noticeId): array
+    {
+        return $this->applyCourse($mutation, true, $receipt, $actor, $noticeId, [], null, null, 'notice');
+    }
+
+    /** @param array<string, string|int|bool|null> $attributes
+     * @return array<string, mixed>
+     */
     public function saveTestimonial(CourseMutation $mutation, string $receipt, string $actor, ?int $testimonialId, array $attributes, ?string $photoAssetId = null): array
     {
         return $this->applyCourse($mutation, false, $receipt, $actor, $testimonialId, $attributes, null, $photoAssetId, 'testimonial');
@@ -200,7 +214,9 @@ final class CourseCallerContext
         }
         $this->childActive = true;
         try {
-            $result = $blog === 'testimonial'
+            $result = $blog === 'notice'
+                ? ($delete ? $mutation->deleteNotice($receipt, $actor, $courseId, $this) : $mutation->saveNotice($receipt, $actor, $courseId, $attributes, $photoAssetId, $this))
+                : ($blog === 'testimonial'
                 ? ($delete ? $mutation->deleteTestimonial($receipt, $actor, $courseId, $this) : $mutation->saveTestimonial($receipt, $actor, $courseId, $attributes, $photoAssetId, $this))
                 : ($blog === 'teacher'
                 ? ($delete ? $mutation->deleteTeacher($receipt, $actor, $courseId, $this) : $mutation->saveTeacher($receipt, $actor, $courseId, $attributes, $photoAssetId, $this))
@@ -210,7 +226,7 @@ final class CourseCallerContext
                 ? ($delete ? $mutation->deleteBlog($receipt, $actor, $courseId, $this) : $mutation->saveBlog($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this))
                 : ($delete
                 ? $mutation->delete($receipt, $actor, $courseId, $this)
-                : $mutation->save($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this)))));
+                : $mutation->save($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this))))));
         } catch (Throwable $primary) {
             $state = NativeMutationBoundary::enter();
             try {

@@ -4,13 +4,39 @@ namespace App\Http\Requests\Admin;
 
 use App\Models\SiteSetting;
 use App\Rules\PublicMediaPath;
+use App\Services\CourseMutation;
+use App\Support\PublicAsset;
 use App\Support\PublicCtaContract;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class NoticeRequest extends CMSRequest
 {
+    /** @var ?array<string, mixed> */
+    private ?array $nativeReplay = null;
+
+    private bool $nativeReplayChecked = false;
+
+    /** @return ?array<string, mixed> */
+    public function replayReceipt(): ?array
+    {
+        if (! $this->nativeReplayChecked) {
+            $this->nativeReplayChecked = true;
+            $identity = $this->input('mutation_id');
+            if (config('goldeneye.phase_iv_notices') === true && $this->input('mutation_scope') === CourseMutation::NoticeScope && is_string($identity) && Str::isUuid($identity)) {
+                $this->nativeReplay = app(CourseMutation::class)->replayCandidate(strtolower($identity), 'user:'.$this->user()->getAuthIdentifier(), 'notice');
+            }
+        }
+
+        return $this->nativeReplay;
+    }
+
     protected function prepareForValidation(): void
     {
         parent::prepareForValidation();
+        if (is_string($this->input('mutation_id'))) {
+            $this->merge(['mutation_id' => strtolower($this->input('mutation_id'))]);
+        }
 
         $this->merge(PublicCtaContract::normalizeNoticePayload($this->all()));
     }
@@ -19,7 +45,10 @@ class NoticeRequest extends CMSRequest
     {
         $imageLimit = SiteSetting::getImageSizeLimit();
 
-        return array_merge(parent::rules(), [
+        $rules = array_merge(parent::rules(), [
+            'mutation_id' => [Rule::requiredIf(config('goldeneye.phase_iv_notices') === true), 'nullable', 'uuid'],
+            'mutation_scope' => [Rule::requiredIf(config('goldeneye.phase_iv_notices') === true), 'nullable', Rule::in([CourseMutation::NoticeScope])],
+            'notice_revision' => ['sometimes', 'integer', 'min:0'],
             'title' => ['required', 'string', 'max:60'],
             'subtitle' => ['nullable', 'string', 'max:160'],
             'badge' => ['nullable', 'string', 'max:20'],
@@ -40,5 +69,16 @@ class NoticeRequest extends CMSRequest
             'excluded_paths' => ['nullable', 'string', 'max:1000'],
             'reset_dismissal' => ['nullable', 'boolean'],
         ]);
+        if (config('goldeneye.phase_iv_notices') === true) {
+            foreach (['title', 'subtitle', 'badge', 'link', 'button_text', 'excluded_paths', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary'] as $field) {
+                $rules[$field][] = static function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && PublicAsset::isManagedPath($value)) {
+                        $fail('Please select managed images through the image field.');
+                    }
+                };
+            }
+        }
+
+        return $rules;
     }
 }

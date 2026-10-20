@@ -8,6 +8,8 @@ return [
 
     'phase_iv_categories' => env('GOLDENEYE_PHASE_IV_CATEGORIES', false),
 
+    'phase_iv_notices' => env('GOLDENEYE_PHASE_IV_NOTICES', false),
+
     'phase_iv_testimonials' => env('GOLDENEYE_PHASE_IV_TESTIMONIALS', false),
 
     'phase_iv_teachers' => env('GOLDENEYE_PHASE_IV_TEACHERS', false),
