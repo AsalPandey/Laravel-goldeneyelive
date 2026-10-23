@@ -6,11 +6,11 @@
 @section('canonical_url', route('blog-detail', $post->slug))
 @section('meta_keywords', $post->meta_keywords ?? '')
 @section('aeo_summary', $post->aeo_summary ?? '')
-@section('og_image', $post->getRawOriginal('image_asset_id') ? $post->imageUrl(true) : \App\Support\PublicAsset::canonicalUrl(
+@section('og_image', $post->getRawOriginal('image_asset_id') ? $post->imageUrl(true) : \App\Support\BrandingPresentation::canonicalUrl(
     $post->image ?? null,
-    \App\Support\PublicAsset::path(
+    \App\Support\BrandingPresentation::path(
         $settings['homepage_social_image'] ?? null,
-        \App\Support\PublicAsset::path($settings['hero_image'] ?? null, 'site/img/logo.png'),
+        \App\Support\BrandingPresentation::path($settings['hero_image'] ?? null, 'site/img/logo.png'),
     ),
 ))
 @if($post->image)

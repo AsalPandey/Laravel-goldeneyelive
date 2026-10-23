@@ -14,7 +14,7 @@ final class SharedHostingSourceContractTest extends TestCase
     public function test_reviewed_native_graph_cannot_silently_gain_framework_callbacks_or_reconnect_paths(): void
     {
         $root = dirname(__DIR__, 2);
-        foreach (['app/Services/CourseMutation.php', 'app/Services/ManagedCourseMedia.php', 'app/Support/CourseCallerContext.php', 'app/Support/NativeMutationBoundary.php', 'app/Support/SharedHostingConnectionProfile.php'] as $path) {
+        foreach (['app/Services/CourseMutation.php', 'app/Services/ManagedCourseMedia.php', 'app/Support/CourseCallerContext.php', 'app/Support/NativeMutationBoundary.php', 'app/Support/SharedHostingConnectionProfile.php', 'app/Support/BrandingFieldCatalogue.php'] as $path) {
             $source = file_get_contents($root.'/'.$path);
             foreach (['Illuminate\\Support\\Facades', 'app(', 'resolve(', 'report(', 'logger(', 'dispatch(', 'call_user_func', '->transaction(', '->setPdo(', '->reconnect(', 'gc_collect_cycles(', 'new Reflection', 'new Fiber', 'register_shutdown_function(', 'afterCommit(', 'afterRollBack('] as $forbidden) {
                 $this->assertStringNotContainsString($forbidden, $source, $path.' needs a new isolation review before admitting '.$forbidden);
@@ -29,9 +29,9 @@ final class SharedHostingSourceContractTest extends TestCase
     public function test_mutation_and_media_capabilities_keep_the_reviewed_finite_public_surface(): void
     {
         $surfaces = [
-            CourseMutation::class => ['__construct', 'profileIdentity', 'completedReceipt', 'replayCandidate', 'save', 'delete', 'toggle', 'syncFaqs', 'saveFaq', 'syncFaqCourses', 'deleteFaq', 'saveBlog', 'deleteBlog', 'toggleBlog', 'syncCourseBlogs', 'saveCategory', 'deleteCategory', 'toggleCategory', 'saveTeacher', 'deleteTeacher', 'toggleTeacher', 'saveTestimonial', 'deleteTestimonial', 'toggleTestimonial', 'saveNotice', 'deleteNotice', 'toggleNotice', 'pendingCacheReceipts', 'acknowledgeCache'],
+            CourseMutation::class => ['__construct', 'profileIdentity', 'completedReceipt', 'replayCandidate', 'save', 'delete', 'toggle', 'syncFaqs', 'saveFaq', 'syncFaqCourses', 'deleteFaq', 'saveBlog', 'deleteBlog', 'toggleBlog', 'syncCourseBlogs', 'saveCategory', 'deleteCategory', 'toggleCategory', 'saveTeacher', 'deleteTeacher', 'toggleTeacher', 'saveTestimonial', 'deleteTestimonial', 'toggleTestimonial', 'saveNotice', 'deleteNotice', 'toggleNotice', 'saveBranding', 'pendingCacheReceipts', 'acknowledgeCache'],
             ManagedCourseMedia::class => ['__construct', 'replayImage', 'stage', 'snapshot', 'heldFile', 'openHeldImage', 'collect'],
-            CourseCallerContext::class => ['enroll', 'begin', 'commit', 'rollBack', 'borrow', 'save', 'delete', 'saveBlog', 'deleteBlog', 'saveCategory', 'deleteCategory', 'saveTeacher', 'deleteTeacher', 'saveTestimonial', 'deleteTestimonial', 'saveNotice', 'deleteNotice', 'releaseAfterDisposition', 'disposeConnection'],
+            CourseCallerContext::class => ['enroll', 'begin', 'commit', 'rollBack', 'borrow', 'save', 'delete', 'saveBlog', 'deleteBlog', 'saveCategory', 'deleteCategory', 'saveTeacher', 'deleteTeacher', 'saveTestimonial', 'deleteTestimonial', 'saveNotice', 'deleteNotice', 'saveBranding', 'releaseAfterDisposition', 'disposeConnection'],
         ];
         foreach ($surfaces as $class => $expected) {
             $reflection = new ReflectionClass($class);

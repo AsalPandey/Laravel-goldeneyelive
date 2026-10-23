@@ -186,7 +186,7 @@ final class SharedHostingCourseMutationTest extends TestCase
 
     public function test_both_new_migrations_roll_back_and_reapply_on_the_actual_driver(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 7, '--force' => true, '--no-interaction' => true])->assertExitCode(0);
+        $this->artisan('migrate:rollback', ['--step' => 8, '--force' => true, '--no-interaction' => true])->assertExitCode(0);
         $this->assertFalse(Schema::hasColumn('courses', 'current_document_id'));
         $this->assertFalse(Schema::hasTable('cms_mutations'));
         $this->artisan('migrate', ['--force' => true, '--no-interaction' => true])->assertExitCode(0);

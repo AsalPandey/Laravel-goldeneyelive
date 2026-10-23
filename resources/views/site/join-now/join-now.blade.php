@@ -22,7 +22,7 @@
         $optionalHasErrors = $errors->hasAny(['email', 'current_education_level', 'course', 'preferred_batch_time', 'goal', 'queries', 'contactMethod', 'address']);
     @endphp
 
-    <div class="container-fluid page-header course-help-page-header mb-4" style="background: linear-gradient(rgba(5, 12, 28, 0.85), rgba(5, 12, 28, 0.85)), url('{{ \App\Support\PublicAsset::url($settings['hero_image'] ?? null, 'site/img/carousel-1.png') }}'); background-size: cover; background-position: center;">
+    <div class="container-fluid page-header course-help-page-header mb-4" style="background: linear-gradient(rgba(5, 12, 28, 0.85), rgba(5, 12, 28, 0.85)), url('{{ \App\Support\BrandingPresentation::url($settings['hero_image'] ?? null, 'site/img/carousel-1.png') }}'); background-size: cover; background-position: center;">
         <div class="container py-5">
             <div class="row justify-content-center">
                 <div class="col-lg-10 text-center">

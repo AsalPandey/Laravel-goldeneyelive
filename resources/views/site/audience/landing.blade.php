@@ -2,11 +2,11 @@
 
 @section('page_title', $landingPage['page_title'])
 @section('meta_description', $landingPage['meta_description'])
-@section('og_image', \App\Support\PublicAsset::canonicalUrl(
+@section('og_image', \App\Support\BrandingPresentation::canonicalUrl(
     $landingPage['social_image'] ?? null,
-    \App\Support\PublicAsset::path(
+    \App\Support\BrandingPresentation::path(
         $settings['homepage_social_image'] ?? null,
-        \App\Support\PublicAsset::path($settings['hero_image'] ?? null, 'site/img/logo.png'),
+        \App\Support\BrandingPresentation::path($settings['hero_image'] ?? null, 'site/img/logo.png'),
     ),
 ))
 @section('tracking_source_page', $landingPage['source_page'])
@@ -14,7 +14,7 @@
 @section('tracking_inquiry_intent', $landingPage['inquiry_intent'])
 @section('tracking_selected_course', $landingPage['selected_course'])
 @section('preload_assets')
-    <link rel="preload" as="image" href="{{ \App\Support\PublicAsset::url($landingPage['image'], 'site/img/carousel-1.png') }}" fetchpriority="high">
+    <link rel="preload" as="image" href="{{ \App\Support\BrandingPresentation::url($landingPage['image'], 'site/img/carousel-1.png') }}" fetchpriority="high">
 @endsection
 
 @section('content')
@@ -33,7 +33,7 @@
     @endphp
 
     @if($landingPage['sections']['hero'])
-    <section class="container-fluid page-header mb-0" style="background: linear-gradient(rgba(5, 12, 28, 0.88), rgba(5, 12, 28, 0.82)), url('{{ \App\Support\PublicAsset::url($landingPage['image'], 'site/img/carousel-1.png') }}'); background-size: cover; background-position: center;">
+    <section class="container-fluid page-header mb-0" style="background: linear-gradient(rgba(5, 12, 28, 0.88), rgba(5, 12, 28, 0.82)), url('{{ \App\Support\BrandingPresentation::url($landingPage['image'], 'site/img/carousel-1.png') }}'); background-size: cover; background-position: center;">
         <div class="container py-5">
             <div class="row justify-content-center">
                 <div class="col-lg-9 text-center">

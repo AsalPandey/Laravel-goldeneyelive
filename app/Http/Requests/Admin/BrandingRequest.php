@@ -5,10 +5,12 @@ namespace App\Http\Requests\Admin;
 use App\Models\SiteSetting;
 use App\Rules\ApprovedMapEmbedUrl;
 use App\Rules\PublicMediaPath;
+use App\Services\CourseMutation;
 use App\Support\BrandingFieldCatalogue;
 use App\Support\CmsPublicContent;
 use App\Support\PublicCtaContract;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class BrandingRequest extends FormRequest
@@ -39,6 +41,19 @@ class BrandingRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            if (config('goldeneye.phase_iv_branding') === true && is_string($this->input('branding_versions'))) {
+                $versions = json_decode($this->input('branding_versions'), true);
+                if (! is_array($versions) || array_is_list($versions) || array_diff(array_keys($versions), BrandingFieldCatalogue::keys()) !== []) {
+                    $validator->errors()->add('branding_versions', 'Reload the Branding form before saving these settings.');
+                } else {
+                    foreach ($versions as $version) {
+                        if (! is_string($version) || ! preg_match('/\A[0-9a-f]{64}\z/', $version)) {
+                            $validator->errors()->add('branding_versions', 'Reload the Branding form before saving these settings.');
+                            break;
+                        }
+                    }
+                }
+            }
             if ($this->has('whatsapp_number') && blank($this->input('whatsapp_number'))) {
                 $whatsappConfigured = filled(SiteSetting::getValue('whatsapp_number'))
                     || $this->filled('whatsapp_cta_text')
@@ -77,6 +92,9 @@ class BrandingRequest extends FormRequest
         $imageLimit = SiteSetting::getImageSizeLimit();
 
         $rules = [
+            'mutation_id' => [Rule::requiredIf(config('goldeneye.phase_iv_branding') === true), 'nullable', 'uuid'],
+            'mutation_scope' => [Rule::requiredIf(config('goldeneye.phase_iv_branding') === true), 'nullable', Rule::in([CourseMutation::BrandingScope])],
+            'branding_versions' => [Rule::requiredIf(config('goldeneye.phase_iv_branding') === true), 'nullable', 'json', 'max:100000'],
             'site_name' => ['nullable', 'string', 'max:255'],
             'site_name_suffix' => ['nullable', 'string', 'max:255'],
             'site_email' => ['nullable', 'email', 'max:255'],

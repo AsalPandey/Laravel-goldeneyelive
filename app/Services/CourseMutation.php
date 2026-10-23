@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\BrandingFieldCatalogue;
 use App\Support\CourseCallerContext;
 use App\Support\CourseMutationRejected;
 use App\Support\NativeMutationBoundary;
@@ -15,11 +16,16 @@ use Throwable;
 
 final class CourseMutation
 {
+    /** @var list<string> */
+    private readonly array $brandingKeys;
+
     public const Scope = 'course/v1';
 
     public const BlogScope = 'blog/v1';
 
     public const NoticeScope = 'notice/v1';
+
+    public const BrandingScope = 'branding/v1';
 
     private const NoticeFields = ['title', 'subtitle', 'image', 'badge', 'link', 'button_text', 'status', 'is_urgent', 'display_type', 'starts_at', 'expires_at', 'display_version', 'trigger_mode', 'delay_seconds', 'scroll_threshold', 'dismissal_hours', 'excluded_paths', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary', 'schema_markup'];
 
@@ -53,6 +59,8 @@ final class CourseMutation
     {
         class_exists(CourseMutationRejected::class);
         class_exists(PublicAsset::class);
+        class_exists(BrandingFieldCatalogue::class);
+        $this->brandingKeys = BrandingFieldCatalogue::keys();
     }
 
     public function profileIdentity(): string
@@ -70,7 +78,7 @@ final class CourseMutation
         $state = NativeMutationBoundary::enter();
         try {
             $connection = $this->profile->open();
-            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog === 'notice' ? self::NoticeScope : ($blog === 'testimonial' ? self::TestimonialScope : ($blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)))), $receipt]);
+            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [self::scope($blog), $receipt]);
             if ($row === null || $row['actor'] !== $actor || $row['action'] !== $action || $row['payload_hash'] !== $payloadHash || $row['completed_at'] === null || $row['result'] === null) {
                 return null;
             }
@@ -92,8 +100,8 @@ final class CourseMutation
         $state = NativeMutationBoundary::enter();
         try {
             $connection = $this->profile->open();
-            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [$blog === 'notice' ? self::NoticeScope : ($blog === 'testimonial' ? self::TestimonialScope : ($blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)))), $receipt]);
-            if ($row === null || $row['actor'] !== $actor || $row['action'] !== ($blog === 'notice' ? 'notice.save' : ($blog === 'testimonial' ? 'testimonial.save' : ($blog === 'teacher' ? 'teacher.save' : ($blog === 'category' ? 'category.save' : ($blog ? 'blog.save' : 'course.save'))))) || $row['completed_at'] === null || $row['result'] === null) {
+            $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [self::scope($blog), $receipt]);
+            if ($row === null || $row['actor'] !== $actor || $row['action'] !== ($blog === 'branding' ? 'branding.save' : ($blog === 'notice' ? 'notice.save' : ($blog === 'testimonial' ? 'testimonial.save' : ($blog === 'teacher' ? 'teacher.save' : ($blog === 'category' ? 'category.save' : ($blog ? 'blog.save' : 'course.save')))))) || $row['completed_at'] === null || $row['result'] === null) {
                 return null;
             }
 
@@ -214,6 +222,36 @@ final class CourseMutation
         return $this->mutate('notice.save', $receipt, $actor, $noticeId, $attributes, null, $imageAssetId, $caller);
     }
 
+    /**
+     * @param  array<string, array{value: string, expected: string, asset?: ?string}>  $changes
+     * @return array<string, mixed>
+     */
+    public function saveBranding(string $receipt, string $actor, array $changes, ?CourseCallerContext $caller = null): array
+    {
+        $keys = $this->brandingKeys;
+        if ($changes === [] || count($changes) > count($keys)) {
+            throw new InvalidArgumentException('Submit an existing Branding setting selection.');
+        }
+        foreach ($changes as $key => &$change) {
+            if (! in_array($key, $keys, true) || ! is_array($change)
+                || array_diff(array_keys($change), ['value', 'expected', 'asset']) !== []
+                || ! is_string($change['value'] ?? null) || ! is_string($change['expected'] ?? null)
+                || ! preg_match('/\A[0-9a-f]{64}\z/', $change['expected'])
+                || (isset($change['asset']) && (! is_string($change['asset']) || ! preg_match('/\A[0-9a-f-]{36}\z/', $change['asset']) || ! in_array($key, BrandingFieldCatalogue::IMAGE_KEYS, true)))) {
+                throw new CourseMutationRejected('branding_versions', 'Reload the Branding form before saving these settings.');
+            }
+            if (PublicAsset::isManagedPath($change['value'])) {
+                throw new CourseMutationRejected($key, 'Select managed images through the upload field.');
+            }
+            $change['asset'] ??= null;
+            ksort($change);
+        }
+        unset($change);
+        ksort($changes);
+
+        return $this->mutate('branding.save', $receipt, $actor, null, $changes, null, null, $caller);
+    }
+
     /** @return array<string, mixed> */
     public function deleteNotice(string $receipt, string $actor, int $noticeId, ?CourseCallerContext $caller = null): array
     {
@@ -287,7 +325,7 @@ final class CourseMutation
         try {
             $connection = $this->profile->open();
             $statement = $connection->prepare('SELECT id FROM cms_mutations WHERE scope=? AND cache_pending=1 AND completed_at IS NOT NULL ORDER BY id LIMIT 100');
-            $statement->execute([$blog === 'notice' ? self::NoticeScope : ($blog === 'testimonial' ? self::TestimonialScope : ($blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope))))]);
+            $statement->execute([self::scope($blog)]);
 
             return $statement->fetchAll(PDO::FETCH_COLUMN);
         } finally {
@@ -305,7 +343,7 @@ final class CourseMutation
         try {
             $connection = $this->profile->open();
             foreach ($receipts as $receipt) {
-                self::statement($connection, 'UPDATE cms_mutations SET cache_pending=0 WHERE scope=? AND id=? AND completed_at IS NOT NULL', [$blog === 'notice' ? self::NoticeScope : ($blog === 'testimonial' ? self::TestimonialScope : ($blog === 'teacher' ? self::TeacherScope : ($blog === 'category' ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)))), $receipt]);
+                self::statement($connection, 'UPDATE cms_mutations SET cache_pending=0 WHERE scope=? AND id=? AND completed_at IS NOT NULL', [self::scope($blog), $receipt]);
             }
         } finally {
             $connection = null;
@@ -331,9 +369,13 @@ final class CourseMutation
         $teacher = in_array($action, ['teacher.save', 'teacher.delete', 'teacher.toggle', 'teacher.featured'], true);
         $testimonial = in_array($action, ['testimonial.save', 'testimonial.delete', 'testimonial.toggle', 'testimonial.featured'], true);
         $notice = in_array($action, ['notice.save', 'notice.delete', 'notice.toggle'], true);
-        $scope = $notice ? self::NoticeScope : ($testimonial ? self::TestimonialScope : ($teacher ? self::TeacherScope : ($category ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope))));
-        $receiptAction = ($blog || $category || $teacher || $testimonial || $notice) ? $action : 'course.'.$action;
+        $branding = $action === 'branding.save';
+        $scope = $branding ? self::BrandingScope : ($notice ? self::NoticeScope : ($testimonial ? self::TestimonialScope : ($teacher ? self::TeacherScope : ($category ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)))));
+        $receiptAction = ($blog || $category || $teacher || $testimonial || $notice || $branding) ? $action : 'course.'.$action;
         foreach ($attributes as $field => $value) {
+            if ($branding) {
+                continue;
+            }
             if (! in_array($field, $notice ? [...self::NoticeFields, '_expected_revision', '_reset_dismissal'] : ($testimonial ? [...self::TestimonialFields, '_expected_revision'] : ($teacher ? [...self::TeacherFields, '_expected_revision'] : ($category ? self::CategoryFields : ($blog ? [...self::BlogFields, '_slug_input', '_publish_now'] : ($inverseFaq ? self::FaqFields : self::FIELDS))))), true) || (! is_scalar($value) && $value !== null) || is_float($value)) {
                 throw new InvalidArgumentException('Unsupported Course field or value.');
             }
@@ -398,7 +440,9 @@ final class CourseMutation
                 $result = self::decodeResult($existing['result']);
             }
             if (! isset($result)) {
-                $result = $notice
+                $result = $branding
+                    ? $this->writeBranding($connection, $attributes, $now)
+                    : ($notice
                     ? $this->writeNotice($connection, $action, $courseId, $attributes, $photoAssetId, $documentId, $incarnation, $now)
                     : ($testimonial
                     ? $this->writeTestimonial($connection, $action, $courseId, $attributes, $photoAssetId, $documentId, $incarnation, $now)
@@ -412,7 +456,7 @@ final class CourseMutation
                     ? $this->writeBlog($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now)
                     : ($inverseFaq
                     ? $this->writeFaq($connection, $action, $courseId, $attributes, $faqIds ?? [], $now)
-                    : $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now)))))));
+                    : $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now))))))));
                 self::statement($connection, 'UPDATE cms_mutations SET result=?,completed_at=?,cache_pending=1 WHERE scope=? AND id=?', [json_encode($result, JSON_THROW_ON_ERROR), $now, $scope, $receipt]);
             }
             if ($caller === null) {
@@ -685,6 +729,60 @@ final class CourseMutation
      * @param  array<string, string|int|bool|null>  $attributes
      * @return array<string, mixed>
      */
+    /** @param array<string, array{value: string, expected: string, asset: ?string}> $changes */
+    private function writeBranding(PDO $connection, array $changes, string $now): array
+    {
+        $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
+        $settings = [];
+        foreach ($changes as $key => $change) {
+            $old = self::row($connection, 'SELECT * FROM site_settings WHERE `key`=?'.$lock, [$key]);
+            if ($old === null) {
+                $claim = $connection->prepare($this->profile->driver === 'mysql'
+                    ? 'INSERT IGNORE INTO site_settings (`key`,value,type,created_at,updated_at) VALUES (?,?,?,?,?)'
+                    : 'INSERT OR IGNORE INTO site_settings (`key`,value,type,created_at,updated_at) VALUES (?,?,?,?,?)');
+                try {
+                    $claim->execute([$key, '', 'text', $now, $now]);
+                    $created = $claim->rowCount() === 1;
+                } finally {
+                    $claim = null;
+                }
+                $old = self::row($connection, 'SELECT * FROM site_settings WHERE `key`=?'.$lock, [$key]);
+            } else {
+                $created = false;
+            }
+            if ($old === null || ! hash_equals(BrandingFieldCatalogue::version($created ? null : $old), $change['expected'])) {
+                throw new CourseMutationRejected('branding_versions', 'These settings changed after this form was opened. Reload the Branding form before saving again.');
+            }
+            $assetId = $change['asset'];
+            $value = $change['value'];
+            if ($assetId === null && $value === '' && in_array($key, BrandingFieldCatalogue::IMAGE_KEYS, true) && ! in_array($key, BrandingFieldCatalogue::REMOVABLE_IMAGE_KEYS, true)) {
+                throw new CourseMutationRejected($key, 'Select an image to replace this Branding asset.');
+            }
+            if ($assetId !== null) {
+                $asset = self::row($connection, 'SELECT object_key FROM cms_media_assets WHERE id=? AND state=?'.$lock, [$assetId, 'Ready']);
+                if ($asset === null) {
+                    throw new CourseMutationRejected($key, 'The prepared Branding image is no longer available.');
+                }
+                $value = 'cms-managed/'.$asset['object_key'];
+            }
+            $type = in_array($key, BrandingFieldCatalogue::IMAGE_KEYS, true) ? 'image' : 'text';
+            $incarnation = $old['owner_incarnation'] ?? self::uuid();
+            $revision = (int) $old['content_revision'] + 1;
+            $documentId = self::uuid();
+            $payload = json_encode(['key' => $key, 'value' => $value, 'type' => $type], JSON_THROW_ON_ERROR);
+            $manifest = $assetId === null ? [] : [['asset' => $assetId, 'slot' => 'image']];
+            self::insert($connection, 'cms_content_documents', ['id' => $documentId, 'state' => 'Ready', 'owner_type' => 'branding', 'owner_key' => (string) $old['id'], 'owner_incarnation' => $incarnation, 'revision' => $revision, 'coverage_version' => 1, 'payload' => $payload, 'payload_hash' => hash('sha256', $payload), 'manifest_hash' => hash('sha256', json_encode($manifest, JSON_THROW_ON_ERROR))]);
+            self::statement($connection, 'INSERT INTO cms_document_admissions (document_id) VALUES (?)', [$documentId]);
+            if ($assetId !== null) {
+                self::statement($connection, 'INSERT INTO cms_media_references (document_id,asset_id,slot) VALUES (?,?,?)', [$documentId, $assetId, 'image']);
+            }
+            self::update($connection, 'site_settings', ['value' => $value, 'type' => $type, 'owner_incarnation' => $incarnation, 'content_revision' => $revision, 'current_document_id' => $documentId, 'image_asset_id' => $assetId, 'updated_at' => $now], (int) $old['id']);
+            $settings[$key] = ['id' => (int) $old['id'], 'value' => $value, 'document_id' => $documentId, 'revision' => $revision];
+        }
+
+        return ['id' => reset($settings)['id'], 'document_id' => null, 'state' => 'Provisional', 'settings' => $settings];
+    }
+
     private function writeNotice(PDO $connection, string $action, ?int $noticeId, array $attributes, ?string $imageAssetId, string $documentId, string $incarnation, string $now): array
     {
         $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
@@ -1284,6 +1382,13 @@ final class CourseMutation
         } finally {
             $statement = null;
         }
+    }
+
+    private static function scope(bool|string $owner): string
+    {
+        return match ($owner) {
+            'branding' => self::BrandingScope, 'notice' => self::NoticeScope, 'testimonial' => self::TestimonialScope, 'teacher' => self::TeacherScope, 'category' => self::CategoryScope, true => self::BlogScope, default => self::Scope,
+        };
     }
 
     private static function uuid(): string

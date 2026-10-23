@@ -1,11 +1,11 @@
 @extends('site.layout.app')
 @section('page_title', \App\Support\StructuredData::titleWithBrand($settings['about_header_title'] ?? 'About Golden Eye Academy', \App\Support\StructuredData::siteName($settings ?? [])))
 @section('meta_description', $settings['meta_description'] ?? 'Learn about Golden Eye Academy and its language, test preparation, computer, office, web development, and IT classes in Pokhara.')
-@section('og_image', \App\Support\PublicAsset::canonicalUrl(
+@section('og_image', \App\Support\BrandingPresentation::canonicalUrl(
     $settings['about_image'] ?? null,
-    \App\Support\PublicAsset::path(
+    \App\Support\BrandingPresentation::path(
         $settings['homepage_social_image'] ?? null,
-        \App\Support\PublicAsset::path($settings['hero_image'] ?? null, 'site/img/logo.png'),
+        \App\Support\BrandingPresentation::path($settings['hero_image'] ?? null, 'site/img/logo.png'),
     ),
 ))
 
@@ -37,7 +37,7 @@
 
 @section('content')
     <!-- Header Start -->
-    <div class="container-fluid page-header mb-4" style="background: linear-gradient(rgba(5, 12, 28, 0.85), rgba(5, 12, 28, 0.85)), url('{{ \App\Support\PublicAsset::url($settings['hero_image'] ?? null, 'site/img/carousel-1.png') }}'); background-size: cover; background-position: center;">
+    <div class="container-fluid page-header mb-4" style="background: linear-gradient(rgba(5, 12, 28, 0.85), rgba(5, 12, 28, 0.85)), url('{{ \App\Support\BrandingPresentation::url($settings['hero_image'] ?? null, 'site/img/carousel-1.png') }}'); background-size: cover; background-position: center;">
         <div class="container py-4">
             <div class="row justify-content-center">
                 <div class="col-lg-10 text-center">
@@ -106,7 +106,7 @@
             <div class="row g-5">
                 <div class="col-lg-6 wow fadeInUp" data-wow-delay="0.1s" style="min-height: 350px;">
                     <div class="position-relative h-100">
-                        <img class="img-fluid position-absolute w-100 h-100 rounded-xl shadow-xl object-cover" src="{{ \App\Support\PublicAsset::url($settings['about_image'] ?? null, 'site/img/about.jpg') }}" alt="Golden Eye Academy Building" loading="lazy" decoding="async" width="900" height="600">
+                        <img class="img-fluid position-absolute w-100 h-100 rounded-xl shadow-xl object-cover" src="{{ \App\Support\BrandingPresentation::url($settings['about_image'] ?? null, 'site/img/about.jpg') }}" alt="Golden Eye Academy Building" loading="lazy" decoding="async" width="900" height="600">
                     </div>
                 </div>
                 <div class="col-lg-6 wow fadeInUp" data-wow-delay="0.3s">

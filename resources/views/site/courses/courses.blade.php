@@ -35,7 +35,7 @@
     </script>
     
     <!-- Header Start -->
-    <div class="container-fluid page-header py-4 mb-4" style="background: linear-gradient(rgba(5, 12, 28, 0.85), rgba(5, 12, 28, 0.85)), url('{{ \App\Support\PublicAsset::url($settings['hero_image'] ?? null, 'site/img/carousel-1.png') }}'); background-size: cover; background-position: center;">
+    <div class="container-fluid page-header py-4 mb-4" style="background: linear-gradient(rgba(5, 12, 28, 0.85), rgba(5, 12, 28, 0.85)), url('{{ \App\Support\BrandingPresentation::url($settings['hero_image'] ?? null, 'site/img/carousel-1.png') }}'); background-size: cover; background-position: center;">
         <div class="container py-4 text-center">
             <h1 class="h2 font-black text-white animated slideInDown uppercase tracking-tighter">{{ $settings['courses_header_title'] ?? 'Academic Pathways' }}</h1>
             <p class="text-brand-gold fw-black uppercase tracking-[0.3em] mb-4 animated fadeIn" style="font-size: 10px;">Compare course options before enrollment</p>

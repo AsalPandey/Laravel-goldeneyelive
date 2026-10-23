@@ -68,7 +68,7 @@
                     <span class="inline-block px-4 py-1.5 bg-brand-gold/20 text-brand-gold rounded-full text-[10px] font-black uppercase tracking-widest mb-6">Live Identity Preview</span>
                     <div class="flex flex-col md:flex-row items-center gap-10">
                         <div class="w-32 h-32 bg-white rounded-3xl p-4 flex items-center justify-center shadow-2xl border-4 border-brand-gold/20">
-                            <img src="{{ asset($settings['site_logo'] ?? 'site/img/logo.png') }}" class="max-w-full max-h-full object-contain">
+                            <img src="{{ \App\Support\BrandingPresentation::url($settings['site_logo'] ?? 'site/img/logo.png') }}" class="max-w-full max-h-full object-contain">
                         </div>
                         <div class="flex-1 text-center md:text-left">
                             <h2 class="text-3xl font-black tracking-tighter leading-none mb-2">{{ $settings['site_name'] ?? 'Golden Eye' }} {{ $settings['site_name_suffix'] ?? 'Academy' }}</h2>
@@ -99,6 +99,13 @@
 
         <form id="brandingForm" action="{{ route('admin.branding.update') }}" method="POST" enctype="multipart/form-data">
             @csrf
+            @if(config('goldeneye.phase_iv_branding') === true)
+                <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                <input type="hidden" name="mutation_scope" value="{{ \App\Services\CourseMutation::BrandingScope }}">
+                <input type="hidden" name="branding_versions" value="{{ old('branding_versions', json_encode($brandingVersions, JSON_THROW_ON_ERROR)) }}">
+                @error('branding_versions') <p role="alert">{{ $message }}</p> @enderror
+                @error('mutation_id') <p role="alert">{{ $message }}</p> @enderror
+            @endif
 
             @if($errors->any())
                 <div class="mb-8 rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800" role="alert">
@@ -128,14 +135,14 @@
                                 <label class="premium-label">Official Institution Logo</label>
                                 <div class="flex items-center gap-6 p-6 bg-zinc-50 rounded-2xl border border-zinc-100">
                                     <div class="w-20 h-20 bg-white rounded-xl shadow-sm flex items-center justify-center p-2 border border-zinc-200">
-                                        <img src="{{ asset($settings['site_logo'] ?? 'site/img/logo.png') }}" 
+                                        <img src="{{ \App\Support\BrandingPresentation::url($settings['site_logo'] ?? 'site/img/logo.png') }}"
                                              onerror="this.src='{{ asset('site/img/logo.png') }}'"
                                              class="max-w-full max-h-full object-contain">
                                     </div>
                                     <div class="flex-1 space-y-2">
                                         <input type="file" name="site_logo" class="text-xs">
                                         <div class="flex gap-2">
-                                            <input type="text" name="site_logo_path" id="input_site_logo" value="{{ old('site_logo_path', $settings['site_logo'] ?? '') }}" class="premium-input h-10 text-[10px] py-1 px-3 flex-1" placeholder="Or select from library...">
+                                            <input type="text" name="site_logo_path" id="input_site_logo" value="{{ old('site_logo_path', \App\Support\BrandingPresentation::selectionValue($settings['site_logo'] ?? '')) }}" class="premium-input h-10 text-[10px] py-1 px-3 flex-1" placeholder="Or select from library...">
                                             <button type="button" onclick="openPicker('input_site_logo')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[9px] font-black uppercase hover:bg-[#C5A059] hover:text-white transition-all whitespace-nowrap">
                                                 <i class="fa fa-images"></i>
                                             </button>
@@ -171,14 +178,14 @@
                                 <label class="premium-label">Browser Favicon</label>
                                 <div class="flex items-center gap-6 p-6 bg-zinc-50 rounded-2xl border border-zinc-100">
                                     <div class="w-16 h-16 bg-white rounded-xl shadow-sm flex items-center justify-center p-2 border border-zinc-200">
-                                        <img src="{{ asset($settings['site_favicon'] ?? 'site/img/logo.png') }}" 
+                                        <img src="{{ \App\Support\BrandingPresentation::url($settings['site_favicon'] ?? 'site/img/logo.png') }}"
                                              onerror="this.src='{{ asset('site/img/logo.png') }}'"
                                              class="w-8 h-8 object-contain">
                                     </div>
                                     <div class="flex-1 space-y-2">
                                         <input type="file" name="site_favicon" class="text-xs">
                                         <div class="flex gap-2">
-                                            <input type="text" name="site_favicon_path" id="input_site_favicon" value="{{ old('site_favicon_path', $settings['site_favicon'] ?? '') }}" class="premium-input h-10 text-[10px] py-1 px-3 flex-1" placeholder="Or select from library...">
+                                            <input type="text" name="site_favicon_path" id="input_site_favicon" value="{{ old('site_favicon_path', \App\Support\BrandingPresentation::selectionValue($settings['site_favicon'] ?? '')) }}" class="premium-input h-10 text-[10px] py-1 px-3 flex-1" placeholder="Or select from library...">
                                             <button type="button" onclick="openPicker('input_site_favicon')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[9px] font-black uppercase hover:bg-[#C5A059] hover:text-white transition-all whitespace-nowrap">
                                                 <i class="fa fa-images"></i>
                                             </button>
@@ -273,7 +280,7 @@
                         <div class="space-y-6">
                             <div>
                                 <div class="relative rounded-2xl overflow-hidden border-4 border-zinc-50 shadow-inner group">
-                                    <img src="{{ asset($settings['hero_image'] ?? 'site/img/carousel-1.png') }}" 
+                                    <img src="{{ \App\Support\BrandingPresentation::url($settings['hero_image'] ?? 'site/img/carousel-1.png') }}"
                                          onerror="this.src='{{ asset('site/img/carousel-1.png') }}'"
                                          class="w-full h-40 object-cover group-hover:scale-105 transition-transform">
                                     <div class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -285,7 +292,7 @@
                                 <div class="mt-4">
                                     <label class="premium-label">Photo Reference (Vault Path)</label>
                                     <div class="flex gap-2">
-                                        <input type="text" name="hero_image_path" id="input_hero_image" value="{{ old('hero_image_path', $settings['hero_image'] ?? '') }}" class="premium-input h-10 text-xs font-mono bg-transparent flex-1" placeholder="site/img/carousel-1.png">
+                                        <input type="text" name="hero_image_path" id="input_hero_image" value="{{ old('hero_image_path', \App\Support\BrandingPresentation::selectionValue($settings['hero_image'] ?? '')) }}" class="premium-input h-10 text-xs font-mono bg-transparent flex-1" placeholder="site/img/carousel-1.png">
                                         <button type="button" onclick="openPicker('input_hero_image')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[10px] font-black uppercase hover:bg-orange-600 hover:text-white transition-all whitespace-nowrap">
                                             <i class="fa fa-images mr-1"></i> Browse
                                         </button>
@@ -296,7 +303,7 @@
                                 <label class="premium-label">Social Share Image</label>
                                 <p class="helper-text mb-4">Used when the homepage is shared on WhatsApp, Facebook, LinkedIn and other platforms. A wide classroom or computer-class image works best.</p>
                                 <div class="relative rounded-2xl overflow-hidden border-4 border-zinc-50 shadow-inner group">
-                                    <img src="{{ \App\Support\PublicAsset::url($settings['homepage_social_image'] ?? null, \App\Support\PublicAsset::path($settings['hero_image'] ?? null, 'site/img/logo.png')) }}"
+                                    <img src="{{ \App\Support\BrandingPresentation::url($settings['homepage_social_image'] ?? null, \App\Support\BrandingPresentation::path($settings['hero_image'] ?? null, 'site/img/logo.png')) }}"
                                          onerror="this.src='{{ asset('site/img/logo.png') }}'"
                                          class="w-full h-40 object-cover group-hover:scale-105 transition-transform"
                                          alt="Homepage social share preview">
@@ -309,7 +316,7 @@
                                 <div class="mt-4">
                                     <label class="premium-label">Photo Reference (Vault Path)</label>
                                     <div class="flex gap-2">
-                                        <input type="text" name="homepage_social_image_path" id="input_homepage_social_image" value="{{ old('homepage_social_image_path', $settings['homepage_social_image'] ?? '') }}" class="premium-input h-10 text-xs font-mono bg-transparent flex-1" placeholder="Uses the Hero image when empty">
+                                        <input type="text" name="homepage_social_image_path" id="input_homepage_social_image" value="{{ old('homepage_social_image_path', \App\Support\BrandingPresentation::selectionValue($settings['homepage_social_image'] ?? '')) }}" class="premium-input h-10 text-xs font-mono bg-transparent flex-1" placeholder="Uses the Hero image when empty">
                                         <button type="button" onclick="openPicker('input_homepage_social_image')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[10px] font-black uppercase hover:bg-orange-600 hover:text-white transition-all whitespace-nowrap">
                                             <i class="fa fa-images mr-1"></i> Browse
                                         </button>
@@ -395,7 +402,7 @@
                                 <div>
                                     <label class="premium-label">Summary Photo</label>
                                     <div class="relative rounded-2xl overflow-hidden border-4 border-zinc-50 shadow-inner group">
-                                        <img src="{{ \App\Support\PublicAsset::url($settings['about_image'] ?? null, 'site/img/about.jpg') }}"
+                                        <img src="{{ \App\Support\BrandingPresentation::url($settings['about_image'] ?? null, 'site/img/about.jpg') }}"
                                              onerror="this.src='{{ asset('site/img/carousel-1.png') }}'"
                                              class="w-full h-48 object-cover group-hover:scale-105 transition-transform">
                                         <div class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -407,7 +414,7 @@
                                     <div class="mt-4">
                                         <label class="premium-label">Photo Reference (Vault Path)</label>
                                         <div class="flex gap-2">
-                                            <input type="text" name="about_image_path" id="input_about_image" value="{{ old('about_image_path', $settings['about_image'] ?? '') }}" class="premium-input h-10 text-xs font-mono bg-transparent flex-1" placeholder="site/img/about.jpg">
+                                            <input type="text" name="about_image_path" id="input_about_image" value="{{ old('about_image_path', \App\Support\BrandingPresentation::selectionValue($settings['about_image'] ?? '')) }}" class="premium-input h-10 text-xs font-mono bg-transparent flex-1" placeholder="site/img/about.jpg">
                                             <button type="button" onclick="openPicker('input_about_image')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[10px] font-black uppercase hover:bg-orange-600 hover:text-white transition-all whitespace-nowrap">
                                                 <i class="fa fa-images"></i>
                                             </button>
@@ -754,7 +761,7 @@
                             <div>
                                 <label class="premium-label">Review Screenshot Path</label>
                                 <div class="flex gap-2">
-                                    <input type="text" name="external_review_screenshot_path" id="input_external_review_screenshot" value="{{ old('external_review_screenshot_path', $settings['external_review_screenshot'] ?? '') }}" class="premium-input flex-1" placeholder="site/img/reviews/google-review.png">
+                                    <input type="text" name="external_review_screenshot_path" id="input_external_review_screenshot" value="{{ old('external_review_screenshot_path', \App\Support\BrandingPresentation::selectionValue($settings['external_review_screenshot'] ?? '')) }}" class="premium-input flex-1" placeholder="site/img/reviews/google-review.png">
                                     <button type="button" onclick="openPicker('input_external_review_screenshot')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[9px] font-black uppercase hover:bg-[#C5A059] hover:text-white transition-all whitespace-nowrap">
                                         <i class="fa fa-images"></i>
                                     </button>
@@ -812,10 +819,10 @@
                             <div>
                                 <label class="premium-label">Graphic Asset</label>
                                 <div class="aspect-square bg-white rounded-2xl border-4 border-white shadow-sm overflow-hidden mb-4">
-                                    <img src="{{ \App\Support\PublicAsset::url($settings['popup_image'] ?? null, 'site/img/carousel-1.png') }}" class="w-full h-full object-cover">
+                                    <img src="{{ \App\Support\BrandingPresentation::url($settings['popup_image'] ?? null, 'site/img/carousel-1.png') }}" class="w-full h-full object-cover">
                                 </div>
                                 <div class="flex gap-2">
-                                    <input type="text" name="popup_image_path" id="input_popup_image" value="{{ old('popup_image_path', $settings['popup_image'] ?? '') }}" class="premium-input h-10 text-xs flex-1">
+                                    <input type="text" name="popup_image_path" id="input_popup_image" value="{{ old('popup_image_path', \App\Support\BrandingPresentation::selectionValue($settings['popup_image'] ?? '')) }}" class="premium-input h-10 text-xs flex-1">
                                     <button type="button" onclick="openPicker('input_popup_image')" class="bg-zinc-800 text-[#C5A059] px-3 rounded-xl text-[9px] font-black uppercase">Pick</button>
                                 </div>
                                 <input type="file" name="popup_image" accept="image/*" class="text-xs mt-3">

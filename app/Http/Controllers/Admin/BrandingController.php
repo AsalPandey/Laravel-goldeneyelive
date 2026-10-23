@@ -13,8 +13,12 @@ use App\Models\Notice;
 use App\Models\SiteSetting;
 use App\Models\Teacher;
 use App\Models\Testimonial;
+use App\Services\CourseCacheInvalidation;
+use App\Services\CourseMutation;
+use App\Services\ManagedCourseMedia;
 use App\Support\BrandingFieldCatalogue;
 use App\Support\CmsPublicContent;
+use App\Support\CourseMutationRejected;
 use App\Support\PublicCacheDependencies;
 use App\Traits\InteractsWithAssets;
 use Illuminate\Database\Connection;
@@ -23,6 +27,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use RealRashid\SweetAlert\Facades\Alert;
 use RuntimeException;
@@ -48,7 +53,15 @@ class BrandingController extends Controller
     public function index(): View|JsonResponse
     {
         // 1. Fetch Text/Image Settings
-        $settings = SiteSetting::all()->pluck('value', 'key');
+        $settingRows = SiteSetting::all();
+        $settings = $settingRows->pluck('value', 'key');
+        $brandingVersions = [];
+        if (config('goldeneye.phase_iv_branding') === true) {
+            $rows = $settingRows->whereIn('key', BrandingFieldCatalogue::keys())->keyBy('key');
+            foreach (BrandingFieldCatalogue::keys() as $key) {
+                $brandingVersions[$key] = BrandingFieldCatalogue::version($rows->get($key)?->getAttributes());
+            }
+        }
         $isAdmin = auth()->user()->hasRole('Admin');
 
         // 2. Fetch Assets for the Vault (Optimized: Check usage in bulk)
@@ -136,6 +149,7 @@ class BrandingController extends Controller
             'homepageContent',
             'homepageSectionDefinitions',
             'audiencePages',
+            'brandingVersions',
         ));
     }
 
@@ -144,6 +158,9 @@ class BrandingController extends Controller
      */
     public function update(BrandingRequest $request): RedirectResponse
     {
+        if (config('goldeneye.phase_iv_branding') === true) {
+            return $this->saveNativeBranding($request);
+        }
         $owner = DB::connection();
         $imageKeys = self::IMAGE_KEYS;
         $isAdmin = auth()->user()->hasRole('Admin');
@@ -251,6 +268,47 @@ class BrandingController extends Controller
         Alert::success('Website Content Updated', 'Public website content and settings were saved successfully.');
 
         return back();
+    }
+
+    private function saveNativeBranding(BrandingRequest $request): RedirectResponse
+    {
+        $validated = $request->validated();
+        $versions = json_decode($validated['branding_versions'], true, flags: JSON_THROW_ON_ERROR);
+        $receipt = $validated['mutation_id'];
+        $actor = 'user:'.$request->user()->getAuthIdentifier();
+        $changes = [];
+        foreach (array_unique([...self::TEXT_KEYS, ...CmsPublicContent::textKeys()]) as $key) {
+            if (array_key_exists($key, $validated)) {
+                $changes[$key] = ['value' => (string) ($validated[$key] ?? ''), 'expected' => $versions[$key] ?? ''];
+            }
+        }
+        try {
+            foreach (self::IMAGE_KEYS as $key) {
+                $remove = in_array($key, self::REMOVABLE_IMAGE_KEYS, true) && $request->boolean('remove_'.$key);
+                $path = $validated[$key.'_path'] ?? null;
+                if (! $request->hasFile($key) && ! $remove && blank($path)) {
+                    continue;
+                }
+                $asset = null;
+                if ($request->hasFile($key)) {
+                    $media = app(ManagedCourseMedia::class);
+                    $asset = app(CourseMutation::class)->replayCandidate($receipt, $actor, 'branding') !== null
+                        ? $media->replayImage($request->file($key), $receipt, $actor, 'branding:'.$key)
+                        : $media->stage($request->file($key), $receipt, $actor, 'branding:'.$key);
+                }
+                $changes[$key] = ['value' => $asset !== null || $remove ? '' : $this->normalizePublicAssetPath($path), 'expected' => $versions[$key] ?? '', 'asset' => $asset];
+            }
+            if ($changes !== []) {
+                app(CourseMutation::class)->saveBranding($receipt, $actor, $changes);
+            }
+        } catch (CourseMutationRejected $exception) {
+            throw ValidationException::withMessages([$exception->field => $exception->getMessage()]);
+        }
+        $pending = app(CourseCacheInvalidation::class)->flush('branding')['pending'];
+        $message = 'Public website content and settings were saved successfully.'.($pending ? ' The public cache refresh is pending.' : '');
+        Alert::success('Website Content Updated', $message);
+
+        return back()->with('status', $message);
     }
 
     /**

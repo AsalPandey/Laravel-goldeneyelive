@@ -17,11 +17,11 @@
         : \App\Support\CanonicalUrl::current();
     $robotsDirective = trim($__env->yieldContent('robots', ''));
     $ogTitle = $decodeMetaText($__env->yieldContent('og_title', $pageTitle)) ?: $pageTitle;
-    $globalSocialImage = \App\Support\PublicAsset::path(
+    $globalSocialImage = \App\Support\BrandingPresentation::path(
         $settings['homepage_social_image'] ?? null,
-        \App\Support\PublicAsset::path($settings['hero_image'] ?? null, 'site/img/logo.png'),
+        \App\Support\BrandingPresentation::path($settings['hero_image'] ?? null, 'site/img/logo.png'),
     );
-    $ogImage = trim($__env->yieldContent('og_image', \App\Support\PublicAsset::canonicalUrl($globalSocialImage, 'site/img/logo.png')));
+    $ogImage = trim($__env->yieldContent('og_image', \App\Support\BrandingPresentation::canonicalUrl($globalSocialImage, 'site/img/logo.png')));
     $socialImage = null;
     if (request()->routeIs('home')) {
         $canonicalUrl = \App\Support\CanonicalUrl::baseUrl();
@@ -100,8 +100,12 @@
     <link rel="canonical" href="{{ $canonicalUrl }}">
 
     <!-- Favicon -->
+    @if(filled($settings['site_favicon'] ?? null))
+        <link rel="icon" href="{{ \App\Support\BrandingPresentation::url($settings['site_favicon'], 'site/img/logo.png') }}">
+    @else
     <link rel="icon" href="{{ asset('favicon.ico') }}?v={{ substr(hash_file('sha256', public_path('favicon.ico')), 0, 12) }}" sizes="any">
     <link rel="icon" href="{{ asset('favicon.svg') }}?v={{ substr(hash_file('sha256', public_path('favicon.svg')), 0, 12) }}" type="image/svg+xml">
+    @endif
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}?v={{ substr(hash_file('sha256', public_path('apple-touch-icon.png')), 0, 12) }}" sizes="180x180">
 
     @yield('preload_assets')

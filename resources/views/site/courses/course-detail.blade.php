@@ -385,7 +385,7 @@
                             <div class="col-lg-7">
                                 <div class="p-4 bg-zinc-50 border border-zinc-100 rounded-xl h-100">
                                     @if($externalReviewScreenshot !== '')
-                                        <img src="{{ \App\Support\PublicAsset::url($externalReviewScreenshot, 'site/img/testimonial-1.jpg') }}" alt="Verified review proof for Golden Eye Academy" class="img-fluid rounded-xl mb-3" loading="lazy" decoding="async" width="640" height="360">
+                                        <img src="{{ \App\Support\BrandingPresentation::url($externalReviewScreenshot, 'site/img/testimonial-1.jpg') }}" alt="Verified review proof for Golden Eye Academy" class="img-fluid rounded-xl mb-3" loading="lazy" decoding="async" width="640" height="360">
                                     @endif
                                     @if($externalReviewUrl !== '')
                                         <a href="{{ $externalReviewUrl }}" target="_blank" rel="noopener" class="text-brand-dark fw-black text-decoration-none">

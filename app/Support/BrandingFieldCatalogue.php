@@ -4,6 +4,18 @@ namespace App\Support;
 
 final class BrandingFieldCatalogue
 {
+    /** @return list<string> */
+    public static function keys(): array
+    {
+        return array_values(array_unique([...self::TEXT_KEYS, ...CmsPublicContent::textKeys(), ...self::IMAGE_KEYS]));
+    }
+
+    /** @param ?array<string, mixed> $setting */
+    public static function version(?array $setting): string
+    {
+        return hash('sha256', json_encode([$setting !== null, $setting['value'] ?? null, $setting['type'] ?? null, $setting['owner_incarnation'] ?? null, (int) ($setting['content_revision'] ?? 0)], JSON_THROW_ON_ERROR));
+    }
+
     public const IMAGE_KEYS = [
         'about_image',
         'popup_image',

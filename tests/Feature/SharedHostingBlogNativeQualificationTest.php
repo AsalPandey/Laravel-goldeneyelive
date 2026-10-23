@@ -126,6 +126,8 @@ final class SharedHostingBlogNativeQualificationTest extends TestCase
     #[DataProvider('engines')]
     public function test_blog_engine_admission_and_history_rollback(string $driver, bool $nonTransactional): void
     {
+        $brandingMigration = require base_path('database/migrations/2026_10_23_150236_add_managed_document_authority_to_branding_settings.php');
+        $brandingMigration->down();
         $noticeMigration = require base_path('database/migrations/2026_10_19_231700_add_managed_document_authority_to_notices.php');
         $noticeMigration->down();
         $testimonialMigration = require base_path('database/migrations/2026_10_19_175257_add_managed_document_authority_to_testimonials.php');
@@ -163,6 +165,7 @@ final class SharedHostingBlogNativeQualificationTest extends TestCase
         $migration->up();
         $testimonialMigration->up();
         $noticeMigration->up();
+        $brandingMigration->up();
         $post = BlogPost::factory()->create(['slug' => 'engine-original']);
         DB::unprepared("CREATE TRIGGER blog_engine_refusal BEFORE INSERT ON cms_content_documents FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='blog engine refusal'");
         $mutation = new CourseMutation(SharedHostingConnectionProfile::fromConfiguration(config('database.connections.mysql')));

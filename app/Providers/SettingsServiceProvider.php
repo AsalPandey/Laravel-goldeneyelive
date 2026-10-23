@@ -29,7 +29,7 @@ class SettingsServiceProvider extends ServiceProvider
     {
         // Share settings and FAQs with relevant views with efficient caching
         View::composer(['site.*', 'errors.*', 'admin.dashboard'], function ($view) {
-            $viewData = cache()->remember('site_shared_data', PublicSiteCache::secondsUntilNoticeTransition(), function () {
+            $loadViewData = function (): array {
                 $settings = [];
                 $footerFaqs = [];
                 $activeNotice = null;
@@ -86,7 +86,19 @@ class SettingsServiceProvider extends ServiceProvider
                     'activeNoticePopup' => $activeNoticePopup,
                     'activeCategories' => $activeCategories,
                 ];
-            });
+            };
+            try {
+                $viewData = cache()->remember('site_shared_data', PublicSiteCache::secondsUntilNoticeTransition(), $loadViewData);
+            } catch (\Throwable $exception) {
+                if (config('goldeneye.phase_iv_branding') !== true) {
+                    throw $exception;
+                }
+                $viewData = $loadViewData();
+            }
+
+            if (config('goldeneye.phase_iv_branding') === true) {
+                $viewData['settings'] = SiteSetting::publicValues();
+            }
 
             if (config('goldeneye.phase_iv_notices') === true) {
                 $notices = Notice::query()->currentlyEligible()->inPublicPriority()->get()

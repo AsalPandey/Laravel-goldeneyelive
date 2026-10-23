@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\BrandingFieldCatalogue;
 use App\Support\CourseMutationRejected;
 use App\Support\NativeMutationBoundary;
 use App\Support\SharedHostingConnectionProfile;
@@ -14,16 +15,20 @@ use Throwable;
 
 final class ManagedCourseMedia
 {
+    /** @var list<string> */
+    private array $brandingKeys;
+
     public ?string $lastSecondaryFailure = null;
 
     public function __construct(private readonly SharedHostingConnectionProfile $profile, private readonly string $directory)
     {
         class_exists(CourseMutationRejected::class);
+        $this->brandingKeys = BrandingFieldCatalogue::keys();
     }
 
     public function replayImage(UploadedFile $upload, string $mutationId, string $actor, bool|string $blog = false): string
     {
-        $identity = self::identity(($blog === 'notice' ? 'notice-image:' : ($blog === 'testimonial' ? 'testimonial-photo:' : ($blog === 'teacher' ? 'teacher-photo:' : ($blog === 'category' ? 'category-image:' : ($blog ? 'blog-image:' : 'course-photo:'))))).$actor.':'.$mutationId);
+        $identity = self::identity(self::imageFamily($blog).$actor.':'.$mutationId);
         $hash = hash_file('sha256', $upload->getRealPath());
         $size = $upload->getSize();
         $mime = $upload->getMimeType();
@@ -50,11 +55,12 @@ final class ManagedCourseMedia
             throw new LogicException('Prepare uploads before enrolling the caller transaction.');
         }
         $mime = $upload->getMimeType();
-        $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif'][$mime] ?? null;
+        $branding = is_string($blog) && str_starts_with($blog, 'branding:');
+        $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', ...($branding ? ['image/webp' => 'webp'] : [])][$mime] ?? null;
         if ($extension === null || ! $upload->isValid() || $upload->getSize() <= 0) {
-            throw new CourseMutationRejected('photo', 'Choose a valid JPEG, PNG or GIF image.');
+            throw new CourseMutationRejected('photo', $branding ? 'Choose a valid JPEG, PNG, GIF or WebP image.' : 'Choose a valid JPEG, PNG or GIF image.');
         }
-        $identity = self::identity(($blog === 'notice' ? 'notice-image:' : ($blog === 'testimonial' ? 'testimonial-photo:' : ($blog === 'teacher' ? 'teacher-photo:' : ($blog === 'category' ? 'category-image:' : ($blog ? 'blog-image:' : 'course-photo:'))))).$actor.':'.$mutationId);
+        $identity = self::identity(self::imageFamily($blog).$actor.':'.$mutationId);
         $key = self::identity(bin2hex(random_bytes(32))).'.'.$extension;
         $hash = hash_file('sha256', $upload->getRealPath());
         $size = $upload->getSize();
@@ -106,7 +112,7 @@ final class ManagedCourseMedia
     public function snapshot(int $courseId, string $audience = 'public', string $owner = 'course'): ?array
     {
         $this->lastSecondaryFailure = null;
-        if (! in_array($owner, ['course', 'blog', 'category', 'teacher', 'testimonial', 'notice'], true)) {
+        if (! in_array($owner, ['course', 'blog', 'category', 'teacher', 'testimonial', 'notice', 'branding'], true)) {
             throw new LogicException('Unsupported document owner.');
         }
         if ($audience !== 'public' && ! preg_match('/\Auser:[1-9][0-9]*\z/', $audience)) {
@@ -122,7 +128,9 @@ final class ManagedCourseMedia
             $connection->beginTransaction();
             $began = true;
             $lock = $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
-            $course = $owner === 'notice'
+            $course = $owner === 'branding'
+                ? self::row($connection, "SELECT current_document_id,owner_incarnation,content_revision,image_asset_id AS photo_asset_id,'active' AS status,NULL AS category_id,`key`,value,type FROM site_settings WHERE id=?".$lock, [$courseId])
+                : ($owner === 'notice'
                 ? self::row($connection, 'SELECT current_document_id,owner_incarnation,content_revision,image_asset_id AS photo_asset_id,status,NULL AS category_id,starts_at,expires_at FROM notices WHERE id=?'.$lock, [$courseId])
                 : ($owner === 'testimonial'
                 ? self::row($connection, 'SELECT current_document_id,owner_incarnation,content_revision,photo_asset_id,status,NULL AS category_id FROM testimonials WHERE id=?'.$lock, [$courseId])
@@ -132,12 +140,15 @@ final class ManagedCourseMedia
                 ? self::row($connection, 'SELECT current_document_id,owner_incarnation,content_revision,image_asset_id AS photo_asset_id,status,NULL AS category_id FROM course_categories WHERE id=?'.$lock, [$courseId])
                 : ($owner === 'blog'
                 ? self::row($connection, 'SELECT current_document_id,owner_incarnation,content_revision,image_asset_id AS photo_asset_id,status,NULL AS category_id,published_at,slug FROM blog_posts WHERE id=?'.$lock, [$courseId])
-                : self::row($connection, 'SELECT current_document_id,owner_incarnation,content_revision,photo_asset_id,status,category_id FROM courses WHERE id=?'.$lock, [$courseId])))));
+                : self::row($connection, 'SELECT current_document_id,owner_incarnation,content_revision,photo_asset_id,status,category_id FROM courses WHERE id=?'.$lock, [$courseId]))))));
             if ($course === null || $course['current_document_id'] === null) {
                 $connection->rollBack();
                 $began = false;
 
                 return null;
+            }
+            if ($owner === 'branding' && ! in_array($course['key'], $this->brandingKeys, true)) {
+                throw new LogicException('Only existing Branding settings have public document authority.');
             }
             if ($audience === 'public' && $owner === 'notice' && (($course['starts_at'] !== null && $course['starts_at'] > gmdate('Y-m-d H:i:s')) || ($course['expires_at'] !== null && $course['expires_at'] < gmdate('Y-m-d H:i:s')))) {
                 $connection->rollBack();
@@ -162,23 +173,26 @@ final class ManagedCourseMedia
             }
             $manifest = [];
             if ($course['photo_asset_id'] !== null) {
-                $reference = self::row($connection, 'SELECT asset_id FROM cms_media_references WHERE document_id=? AND slot=?', [$document['id'], in_array($owner, ['category', 'blog', 'notice'], true) ? 'image' : 'photo']);
+                $reference = self::row($connection, 'SELECT asset_id FROM cms_media_references WHERE document_id=? AND slot=?', [$document['id'], in_array($owner, ['category', 'blog', 'notice', 'branding'], true) ? 'image' : 'photo']);
                 if (($reference['asset_id'] ?? null) !== $course['photo_asset_id']) {
                     throw new RuntimeException('The Course photo manifest is inconsistent.');
                 }
-                $manifest[] = ['asset' => $course['photo_asset_id'], 'slot' => in_array($owner, ['category', 'blog', 'notice'], true) ? 'image' : 'photo'];
+                $manifest[] = ['asset' => $course['photo_asset_id'], 'slot' => in_array($owner, ['category', 'blog', 'notice', 'branding'], true) ? 'image' : 'photo'];
             }
             if (hash('sha256', json_encode($manifest, JSON_THROW_ON_ERROR)) !== $document['manifest_hash']) {
                 throw new RuntimeException('The Course document manifest is inconsistent.');
             }
             $payload = json_decode($document['payload'], true, flags: JSON_THROW_ON_ERROR);
-            if ($audience === 'public' && ($owner === 'blog'
+            if ($audience === 'public' && $owner !== 'branding' && ($owner === 'blog'
                 ? (($payload['status'] ?? null) !== 'published' || ($payload['published_at'] ?? null) !== $course['published_at'] || ($payload['slug'] ?? null) !== $course['slug'])
                 : (($payload['status'] ?? null) !== 'active' || ($payload['category_id'] ?? null) != $course['category_id']))) {
                 $connection->rollBack();
                 $began = false;
 
                 return null;
+            }
+            if ($owner === 'branding' && $payload !== ['key' => $course['key'], 'value' => $course['value'], 'type' => $course['type']]) {
+                throw new RuntimeException('The Branding document projection is inconsistent.');
             }
             if ($audience === 'public' && $owner === 'notice' && (($payload['starts_at'] ?? null) !== $course['starts_at'] || ($payload['expires_at'] ?? null) !== $course['expires_at'])) {
                 $connection->rollBack();
@@ -218,7 +232,7 @@ final class ManagedCourseMedia
             $connection = null;
             NativeMutationBoundary::leave($state);
         }
-        if ($row === null || ! preg_match('/\A[0-9a-f-]{36}\.(jpg|png|gif)\z/', $row['object_key'])) {
+        if ($row === null || ! preg_match('/\A[0-9a-f-]{36}\.(jpg|png|gif|webp)\z/', $row['object_key'])) {
             return null;
         }
 
@@ -241,7 +255,7 @@ final class ManagedCourseMedia
             }
 
             return ['stream' => $stream, 'mime' => match (pathinfo($filename, PATHINFO_EXTENSION)) {
-                'jpg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif',
+                'jpg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp',
             }];
         } finally {
             flock($lock, LOCK_UN);
@@ -263,7 +277,7 @@ final class ManagedCourseMedia
         $state = NativeMutationBoundary::enter();
         try {
             $connection = $this->profile->open();
-            $statement = $connection->prepare('SELECT a.id FROM cms_media_assets a WHERE a.state<>? AND a.collect_after<=? AND NOT EXISTS (SELECT 1 FROM cms_media_references r WHERE r.asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.photo_asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM blog_posts b WHERE b.image_asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM course_categories k WHERE k.image_asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM teachers t WHERE t.photo_asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM testimonials t WHERE t.photo_asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM notices n WHERE n.image_asset_id=a.id) ORDER BY a.collect_after,a.id LIMIT '.$limit);
+            $statement = $connection->prepare('SELECT a.id FROM cms_media_assets a WHERE a.state<>? AND a.collect_after<=? AND NOT EXISTS (SELECT 1 FROM cms_media_references r WHERE r.asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.photo_asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM blog_posts b WHERE b.image_asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM course_categories k WHERE k.image_asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM teachers t WHERE t.photo_asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM testimonials t WHERE t.photo_asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM notices n WHERE n.image_asset_id=a.id) AND NOT EXISTS (SELECT 1 FROM site_settings s WHERE s.image_asset_id=a.id) ORDER BY a.collect_after,a.id LIMIT '.$limit);
             $statement->execute(['Deleted', gmdate('Y-m-d H:i:s')]);
             $identities = $statement->fetchAll(PDO::FETCH_COLUMN);
         } finally {
@@ -282,7 +296,7 @@ final class ManagedCourseMedia
                     continue;
                 }
                 $filename = $this->directory.'/'.$certificate['object_key'];
-                if (! preg_match('/\A[0-9a-f-]{36}\.(jpg|png|gif)\z/', $certificate['object_key'])
+                if (! preg_match('/\A[0-9a-f-]{36}\.(jpg|png|gif|webp)\z/', $certificate['object_key'])
                     || is_link($filename) || (file_exists($filename) && ! is_file($filename))) {
                     $result['failed']++;
 
@@ -304,6 +318,21 @@ final class ManagedCourseMedia
         return $result;
     }
 
+    private static function imageFamily(bool|string $owner): string
+    {
+        if (is_string($owner) && str_starts_with($owner, 'branding:')) {
+            if (! in_array(substr($owner, 9), BrandingFieldCatalogue::IMAGE_KEYS, true)) {
+                throw new LogicException('Choose an existing Branding image field.');
+            }
+
+            return $owner.':';
+        }
+
+        return match ($owner) {
+            'notice' => 'notice-image:', 'testimonial' => 'testimonial-photo:', 'teacher' => 'teacher-photo:', 'category' => 'category-image:', true => 'blog-image:', default => 'course-photo:',
+        };
+    }
+
     private function retireUnusedDocuments(int $limit): void
     {
         $this->lastSecondaryFailure = null;
@@ -317,7 +346,7 @@ final class ManagedCourseMedia
             $connection->beginTransaction();
             $began = true;
             self::write($connection, 'DELETE FROM cms_document_holds WHERE id IN (SELECT id FROM (SELECT id FROM cms_document_holds WHERE expires_at IS NOT NULL AND expires_at<=? LIMIT '.$limit.') expired_holds)', [gmdate('Y-m-d H:i:s')]);
-            $statement = $connection->query("SELECT d.id FROM cms_content_documents d WHERE d.state='Ready' AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM blog_posts b WHERE b.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM course_categories k WHERE k.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM teachers t WHERE t.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM testimonials t WHERE t.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM notices n WHERE n.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM cms_document_holds h WHERE h.document_id=d.id) ORDER BY d.id LIMIT ".$limit);
+            $statement = $connection->query("SELECT d.id FROM cms_content_documents d WHERE d.state='Ready' AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM blog_posts b WHERE b.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM course_categories k WHERE k.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM teachers t WHERE t.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM testimonials t WHERE t.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM notices n WHERE n.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM site_settings s WHERE s.current_document_id=d.id) AND NOT EXISTS (SELECT 1 FROM cms_document_holds h WHERE h.document_id=d.id) ORDER BY d.id LIMIT ".$limit);
             $documents = $statement->fetchAll(PDO::FETCH_COLUMN);
             $statement = null;
             foreach ($documents as $document) {

@@ -170,6 +170,15 @@ final class CourseCallerContext
         return $this->applyCourse($mutation, false, $receipt, $actor, $noticeId, $attributes, null, $imageAssetId, 'notice');
     }
 
+    /**
+     * @param  array<string, array{value: string, expected: string, asset?: ?string}>  $changes
+     * @return array<string, mixed>
+     */
+    public function saveBranding(CourseMutation $mutation, string $receipt, string $actor, array $changes): array
+    {
+        return $this->applyCourse($mutation, false, $receipt, $actor, null, $changes, null, null, 'branding');
+    }
+
     /** @return array<string, mixed> */
     public function deleteNotice(CourseMutation $mutation, string $receipt, string $actor, int $noticeId): array
     {
@@ -214,7 +223,9 @@ final class CourseCallerContext
         }
         $this->childActive = true;
         try {
-            $result = $blog === 'notice'
+            $result = $blog === 'branding'
+                ? $mutation->saveBranding($receipt, $actor, $attributes, $this)
+                : ($blog === 'notice'
                 ? ($delete ? $mutation->deleteNotice($receipt, $actor, $courseId, $this) : $mutation->saveNotice($receipt, $actor, $courseId, $attributes, $photoAssetId, $this))
                 : ($blog === 'testimonial'
                 ? ($delete ? $mutation->deleteTestimonial($receipt, $actor, $courseId, $this) : $mutation->saveTestimonial($receipt, $actor, $courseId, $attributes, $photoAssetId, $this))
@@ -226,7 +237,7 @@ final class CourseCallerContext
                 ? ($delete ? $mutation->deleteBlog($receipt, $actor, $courseId, $this) : $mutation->saveBlog($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this))
                 : ($delete
                 ? $mutation->delete($receipt, $actor, $courseId, $this)
-                : $mutation->save($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this))))));
+                : $mutation->save($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this)))))));
         } catch (Throwable $primary) {
             $state = NativeMutationBoundary::enter();
             try {

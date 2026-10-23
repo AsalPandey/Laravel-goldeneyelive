@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\SiteSetting;
+use App\Support\BrandingFieldCatalogue;
 use App\Support\NativeMutationBoundary;
 use App\Support\PublicCacheDependencies;
 use LogicException;
@@ -22,7 +24,10 @@ final class CourseCacheInvalidation
             if ($receipts === []) {
                 return ['completed' => 0, 'pending' => false, 'error' => null];
             }
-            foreach (PublicCacheDependencies::cms() as $key) {
+            $keys = $blog === 'branding'
+                ? [...PublicCacheDependencies::settings(BrandingFieldCatalogue::keys()), 'site_shared_data', 'sitemap_xml', PublicCacheDependencies::sitemapKey(), PublicCacheDependencies::UsedAssets, SiteSetting::IMAGE_SIZE_LIMIT_CACHE_KEY]
+                : PublicCacheDependencies::cms();
+            foreach ($keys as $key) {
                 if (! cache()->forget($key) && cache()->has($key)) {
                     return ['completed' => 0, 'pending' => true, 'error' => 'Cache deletion was not acknowledged.'];
                 }

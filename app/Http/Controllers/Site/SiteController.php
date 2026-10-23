@@ -195,7 +195,7 @@ class SiteController extends Controller
 
     protected function audienceLandingPage(string $page): View
     {
-        $settings = SiteSetting::query()->pluck('value', 'key')->toArray();
+        $settings = config('goldeneye.phase_iv_branding') === true ? SiteSetting::publicValues() : SiteSetting::query()->pluck('value', 'key')->toArray();
         $landingPage = CmsPublicContent::audiencePages($settings)[$page] ?? null;
 
         abort_if($landingPage === null || ! $landingPage['is_active'], 404);

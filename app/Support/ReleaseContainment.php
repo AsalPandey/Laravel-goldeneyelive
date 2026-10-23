@@ -41,6 +41,9 @@ class ReleaseContainment
             return false;
         }
         [$controller, $method] = explode('@', $action, 2);
+        if ($controller === BrandingController::class && $method === 'update' && config('goldeneye.phase_iv_branding') === true) {
+            return false;
+        }
         if ($controller === NoticeController::class && config('goldeneye.phase_iv_notices') === true) {
             return false;
         }

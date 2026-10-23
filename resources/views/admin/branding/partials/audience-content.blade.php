@@ -54,7 +54,7 @@
                 <div>
                     <label class="premium-label" for="input_{{ $prefix }}_image">Hero image media path</label>
                     <div class="flex gap-2">
-                        <input id="input_{{ $prefix }}_image" type="text" name="{{ $prefix }}_image_path" value="{{ old("{$prefix}_image_path", $page['image']) }}" class="premium-input flex-1">
+                        <input id="input_{{ $prefix }}_image" type="text" name="{{ $prefix }}_image_path" value="{{ old("{$prefix}_image_path", \App\Support\BrandingPresentation::selectionValue($page['image'])) }}" class="premium-input flex-1">
                         <button type="button" onclick="openPicker('input_{{ $prefix }}_image')" class="px-4 rounded-xl bg-zinc-800 text-brand-gold text-[10px] font-black uppercase">Pick</button>
                     </div>
                     @error("{$prefix}_image_path") <p class="text-xs text-red-600 mt-2">{{ $message }}</p> @enderror

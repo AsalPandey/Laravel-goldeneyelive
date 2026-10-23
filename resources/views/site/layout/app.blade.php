@@ -137,7 +137,7 @@
 	                'subtitle' => $popupSubtitleText,
 	                'button_text' => $courseHelpCtaText,
 	                'button_link' => $popupLink,
-	                'image' => \App\Support\PublicAsset::url($settings['popup_image'] ?? null, 'site/img/carousel-1.png'),
+	                'image' => \App\Support\BrandingPresentation::url($settings['popup_image'] ?? null, 'site/img/carousel-1.png'),
 	                'display_type' => 'popup',
 	                'dismiss_text' => $popupDismissText,
 	                'trigger_mode' => 'delay_or_scroll',

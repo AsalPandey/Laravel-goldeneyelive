@@ -21,7 +21,7 @@ class SitemapController extends Controller
         $renderSitemap = function (): string {
             $courses = Course::publiclyVisible()->select('slug', 'updated_at')->get();
             $posts = BlogPost::publiclyVisible()->select('slug', 'updated_at')->get();
-            $settings = SiteSetting::pluck('value', 'key')->toArray();
+            $settings = config('goldeneye.phase_iv_branding') === true ? SiteSetting::publicValues() : SiteSetting::pluck('value', 'key')->toArray();
             $settingsUpdatedAt = SiteSetting::max('updated_at');
             $staticLastModified = $settingsUpdatedAt
                 ? Carbon::parse($settingsUpdatedAt)->toW3cString()
@@ -66,7 +66,7 @@ class SitemapController extends Controller
 
             return view('site.sitemap', compact('entries'))->render();
         };
-        $xml = config('goldeneye.phase_iv_blog') === true ? $renderSitemap() : cache()->remember(
+        $xml = config('goldeneye.phase_iv_blog') === true || config('goldeneye.phase_iv_branding') === true ? $renderSitemap() : cache()->remember(
             $cacheKey,
             PublicSiteCache::secondsUntilSitemapTransition(),
             $renderSitemap
