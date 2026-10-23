@@ -757,12 +757,23 @@ final class CourseMutation
             $contentChanged = $contentChanged || ($old !== null && (string) ($old[$field] ?? '') !== (string) ($data[$field] ?? ''));
         }
         $data['display_version'] = $old === null ? 1 : ((int) $old['display_version'] + (int) ($activation || $contentChanged || $reset));
-        $publicationDecisionTime = gmdate('Y-m-d H:i:s');
-        if ($activation && ($data['starts_at'] === null || $data['starts_at'] <= $publicationDecisionTime) && ($data['expires_at'] === null || $data['expires_at'] >= $publicationDecisionTime)) {
+        if ($activation) {
             $surface = $data['display_type'] === 'bar' ? ['bar', 'bar'] : ['popup', 'standard'];
-            $peers = self::ids($connection, 'SELECT id FROM notices WHERE status=? AND display_type IN (?,?) AND id<>? AND (starts_at IS NULL OR starts_at<=?) AND (expires_at IS NULL OR expires_at>=?) ORDER BY id'.$lock, ['active', ...$surface, $noticeId ?? 0, $publicationDecisionTime, $publicationDecisionTime]);
-            foreach ($peers as $peerId) {
-                $this->writeNotice($connection, 'notice.save', $peerId, ['status' => 'inactive'], null, self::uuid(), self::uuid(), $now);
+            $peerIds = self::ids($connection, 'SELECT id FROM notices WHERE status=? AND display_type IN (?,?) AND id<>? ORDER BY id', ['active', ...$surface, $noticeId ?? 0]);
+            $peers = [];
+            foreach ($peerIds as $peerId) {
+                $peer = self::row($connection, 'SELECT id,status,display_type,starts_at,expires_at FROM notices WHERE id=?'.$lock, [$peerId]);
+                if ($peer !== null && $peer['status'] === 'active' && in_array($peer['display_type'], $surface, true)) {
+                    $peers[] = $peer;
+                }
+            }
+            $publicationDecisionTime = gmdate('Y-m-d H:i:s');
+            if (($data['starts_at'] === null || $data['starts_at'] <= $publicationDecisionTime) && ($data['expires_at'] === null || $data['expires_at'] >= $publicationDecisionTime)) {
+                foreach ($peers as $peer) {
+                    if (($peer['starts_at'] === null || $peer['starts_at'] <= $publicationDecisionTime) && ($peer['expires_at'] === null || $peer['expires_at'] >= $publicationDecisionTime)) {
+                        $this->writeNotice($connection, 'notice.save', (int) $peer['id'], ['status' => 'inactive'], null, self::uuid(), self::uuid(), $now);
+                    }
+                }
             }
         }
         $data['owner_incarnation'] = $old['owner_incarnation'] ?? $incarnation;
