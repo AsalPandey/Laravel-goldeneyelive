@@ -92,10 +92,11 @@ class SiteSetting extends Model
         $values = [];
         $images = [];
         foreach ($rows as $row) {
-            if ($row->current_document_id !== null && in_array($row->key, BrandingFieldCatalogue::keys(), true)) {
+            if ($row->current_document_id !== null) {
                 $payload = is_string($row->payload) ? json_decode($row->payload, true) : null;
                 $manifest = $row->image_asset_id === null ? [] : [['asset' => $row->image_asset_id, 'slot' => 'image']];
-                if ($row->admitted !== $row->current_document_id || $row->state !== 'Ready' || $row->owner_type !== 'branding'
+                if (! in_array($row->key, BrandingFieldCatalogue::keys(), true)
+                    || $row->admitted !== $row->current_document_id || $row->state !== 'Ready' || $row->owner_type !== 'branding'
                     || (string) $row->owner_key !== (string) $row->id || $row->owner_incarnation !== $row->document_incarnation
                     || (int) $row->revision !== (int) $row->content_revision || (int) $row->coverage_version !== 1
                     || hash('sha256', $row->payload ?? '') !== $row->payload_hash

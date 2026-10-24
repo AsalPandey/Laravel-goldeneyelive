@@ -27,10 +27,38 @@ final class BrandingSettingBuilder extends Builder
     {
         foreach ($values as $column => $value) {
             if (strtolower(last(explode('.', (string) $column))) === 'key'
-                && (! is_string($value) || in_array($value, BrandingFieldCatalogue::keys(), true))) {
+                && (! is_string($value) || $this->isManagedKey($value))) {
                 throw new LogicException('Branding keys require the finite Branding mutation.');
             }
         }
+    }
+
+    /** Compare incoming identities using the actual unique column, including absent protected rows. */
+    private function isManagedKey(string $key): bool
+    {
+        $keys = BrandingFieldCatalogue::keys();
+        if (in_array($key, $keys, true)) {
+            return true;
+        }
+        if (! in_array($this->connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return false;
+        }
+        $column = $this->connection->selectOne(
+            'SELECT CHARACTER_SET_NAME AS charset, COLLATION_NAME AS collation FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+            ['site_settings', 'key'],
+            false,
+        );
+        if ($column === null || ! is_string($column->charset) || ! is_string($column->collation)
+            || preg_match('/\A[a-zA-Z0-9_]+\z/', $column->charset) !== 1 || preg_match('/\A[a-zA-Z0-9_]+\z/', $column->collation) !== 1) {
+            throw new LogicException('The SiteSetting key comparison could not be qualified.');
+        }
+        $comparison = $this->connection->selectOne(
+            'SELECT CONVERT(? USING '.$column->charset.') COLLATE '.$column->collation.' IN ('.implode(', ', array_fill(0, count($keys), '?')).') AS protected_key',
+            [$key, ...$keys],
+            false,
+        );
+
+        return (int) $comparison->protected_key === 1;
     }
 
     public function update(array $values): int
@@ -96,7 +124,7 @@ final class BrandingSettingBuilder extends Builder
         $bindings = [];
         foreach ($update as $key => $value) {
             $column = is_int($key) ? $value : $key;
-            $existing = $this->grammar->wrap('site_settings.'.$column);
+            $existing = $this->grammar->wrap(str_contains($column, '.') ? $column : 'site_settings.'.$column);
             if (is_int($key)) {
                 $incoming = $this->connection->getDriverName() === 'sqlite'
                     ? $this->grammar->wrap('excluded.'.$column)

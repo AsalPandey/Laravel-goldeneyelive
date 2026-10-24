@@ -750,7 +750,7 @@ final class CourseMutation
             } else {
                 $created = false;
             }
-            if ($old === null || ! hash_equals(BrandingFieldCatalogue::version($created ? null : $old), $change['expected'])) {
+            if ($old === null || $old['key'] !== $key || ! hash_equals(BrandingFieldCatalogue::version($created ? null : $old), $change['expected'])) {
                 throw new CourseMutationRejected('branding_versions', 'These settings changed after this form was opened. Reload the Branding form before saving again.');
             }
             $assetId = $change['asset'];
