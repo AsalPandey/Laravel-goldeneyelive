@@ -14,9 +14,14 @@ final class SocialImage
     {
         foreach ([...$candidates, 'site/img/carousel-1.png'] as $candidate) {
             if (config('goldeneye.phase_iv_branding') === true && is_string($candidate) && PublicAsset::isManagedPath($candidate)) {
-                $setting = SiteSetting::query()->whereIn('key', BrandingFieldCatalogue::IMAGE_KEYS)->where('value', $candidate)->first();
                 $media = app(ManagedCourseMedia::class);
-                $snapshot = $setting === null ? null : $media->snapshot((int) $setting->getKey(), 'public', 'branding');
+                $response = BrandingResponseProjection::current();
+                if ($response !== null) {
+                    $snapshot = $response->image($candidate);
+                } else {
+                    $setting = SiteSetting::query()->whereIn('key', BrandingFieldCatalogue::IMAGE_KEYS)->where('value', $candidate)->first();
+                    $snapshot = $setting === null ? null : $media->snapshot((int) $setting->getKey(), 'public', 'branding');
+                }
                 $image = $snapshot !== null && $snapshot['asset'] !== null && ($snapshot['payload']['value'] ?? null) === $candidate
                     ? $media->openHeldImage($snapshot['hold'], $snapshot['asset']) : null;
                 if ($image !== null) {

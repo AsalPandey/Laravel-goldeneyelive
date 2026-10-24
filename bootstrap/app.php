@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CaptureBrandingResponse;
 use App\Http\Middleware\CheckImageSize;
 use App\Http\Middleware\EnforceReleaseContainment;
 use App\Http\Middleware\SecurityHeaders;
@@ -22,6 +23,7 @@ $application = Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
+        $middleware->web(append: [CaptureBrandingResponse::class]);
         $middleware->prependToPriorityList(SubstituteBindings::class, RoleMiddleware::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnforceReleaseContainment::class);
 

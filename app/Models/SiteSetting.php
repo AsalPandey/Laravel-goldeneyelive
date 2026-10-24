@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Support\BrandingFieldCatalogue;
+use App\Support\BrandingResponseProjection;
 use App\Support\BrandingSettingBuilder;
+use App\Support\PublicAsset;
 use App\Support\PublicCacheDependencies;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -74,12 +76,21 @@ class SiteSetting extends Model
     /** @return array<string, mixed> */
     public static function publicValues(): array
     {
+        $response = BrandingResponseProjection::current();
+
+        return $response === null ? self::readPublicProjection()['values'] : $response->values(static fn (): array => self::readPublicProjection());
+    }
+
+    /** @return array{values: array<string, mixed>, images: array<string, int>} */
+    private static function readPublicProjection(): array
+    {
         $rows = DB::table('site_settings as s')
             ->leftJoin('cms_content_documents as d', 'd.id', '=', 's.current_document_id')
             ->leftJoin('cms_document_admissions as a', 'a.document_id', '=', 'd.id')
             ->select('s.*', 'd.payload', 'd.payload_hash', 'd.manifest_hash', 'd.owner_type', 'd.owner_key', 'd.owner_incarnation as document_incarnation', 'd.revision', 'd.coverage_version', 'd.state', 'a.document_id as admitted')
             ->get();
         $values = [];
+        $images = [];
         foreach ($rows as $row) {
             if ($row->current_document_id !== null && in_array($row->key, BrandingFieldCatalogue::keys(), true)) {
                 $payload = is_string($row->payload) ? json_decode($row->payload, true) : null;
@@ -94,9 +105,13 @@ class SiteSetting extends Model
                 }
             }
             $values[$row->key] = $row->value;
+            if ($row->current_document_id !== null && in_array($row->key, BrandingFieldCatalogue::IMAGE_KEYS, true)
+                && is_string($row->value) && PublicAsset::isManagedPath($row->value)) {
+                $images[$row->value] = (int) $row->id;
+            }
         }
 
-        return $values;
+        return ['values' => $values, 'images' => $images];
     }
 
     public static function getImageSizeLimit(): int

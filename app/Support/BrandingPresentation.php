@@ -10,9 +10,15 @@ final class BrandingPresentation
     public static function url(?string $path, string $fallback = 'site/img/carousel-1.png'): string
     {
         if (config('goldeneye.phase_iv_branding') === true && is_string($path) && PublicAsset::isManagedPath($path)) {
-            $setting = SiteSetting::query()->whereIn('key', BrandingFieldCatalogue::IMAGE_KEYS)->where('value', $path)->first();
-            $audience = request()->routeIs('admin.*') && auth()->check() ? 'user:'.auth()->id() : 'public';
-            $snapshot = $setting === null ? null : app(ManagedCourseMedia::class)->snapshot((int) $setting->getKey(), $audience, 'branding');
+            $response = BrandingResponseProjection::current();
+            if ($response !== null) {
+                $audience = 'public';
+                $snapshot = $response->image($path);
+            } else {
+                $setting = SiteSetting::query()->whereIn('key', BrandingFieldCatalogue::IMAGE_KEYS)->where('value', $path)->first();
+                $audience = request()->routeIs('admin.*') && auth()->check() ? 'user:'.auth()->id() : 'public';
+                $snapshot = $setting === null ? null : app(ManagedCourseMedia::class)->snapshot((int) $setting->getKey(), $audience, 'branding');
+            }
             if ($snapshot !== null && $snapshot['asset'] !== null && ($snapshot['payload']['value'] ?? null) === $path) {
                 return route('courses.managed-media', ['hold' => $snapshot['hold'], 'asset' => $snapshot['asset'], ...($audience === 'public' ? [] : ['preview' => 1])]);
             }

@@ -48,5 +48,5 @@ $queueEvent = Schedule::command($workerCommand)
 Schedule::command('queue:prune-failed --hours=720')->daily();
 
 Schedule::command('courses:recover --limit=25')->everyMinute()
-    ->when(static fn (): bool => config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_blog') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true || config('goldeneye.phase_iv_notices') === true)
+    ->when(static fn (): bool => config('goldeneye.phase_iv_courses') === true || config('goldeneye.phase_iv_blog') === true || config('goldeneye.phase_iv_categories') === true || config('goldeneye.phase_iv_teachers') === true || config('goldeneye.phase_iv_testimonials') === true || config('goldeneye.phase_iv_notices') === true || config('goldeneye.phase_iv_branding') === true)
     ->withoutOverlapping(10);

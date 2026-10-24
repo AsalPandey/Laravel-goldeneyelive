@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\Expression;
+use InvalidArgumentException;
 use LogicException;
 
 final class BrandingSettingBuilder extends Builder
@@ -23,56 +25,122 @@ final class BrandingSettingBuilder extends Builder
     /** @param array<string, mixed> $values */
     private function assertUnmanagedKey(array $values): void
     {
-        if (array_key_exists('key', $values) && (! is_string($values['key']) || in_array($values['key'], BrandingFieldCatalogue::keys(), true))) {
-            throw new LogicException('Branding keys require the finite Branding mutation.');
+        foreach ($values as $column => $value) {
+            if (strtolower(last(explode('.', (string) $column))) === 'key'
+                && (! is_string($value) || in_array($value, BrandingFieldCatalogue::keys(), true))) {
+                throw new LogicException('Branding keys require the finite Branding mutation.');
+            }
         }
     }
 
     public function update(array $values): int
     {
-        $this->assertUnmanagedTargets($values);
+        $this->applyBeforeQueryCallbacks();
+        $write = clone $this;
+        $write->assertUnmanagedTargets($values);
+        $write->excludeManagedTargets();
 
+        return $write->updateUnmanaged($values);
+    }
+
+    /** @param array<string, mixed> $values */
+    private function updateUnmanaged(array $values): int
+    {
         return parent::update($values);
     }
 
     public function delete(mixed $id = null): int
     {
+        $this->applyBeforeQueryCallbacks();
+        $write = clone $this;
         if ($id !== null) {
-            $this->where('id', $id);
+            $write->where('id', $id);
         }
-        $this->assertUnmanagedTargets();
+        $write->assertUnmanagedTargets();
+        $write->excludeManagedTargets();
 
+        return $write->deleteUnmanaged();
+    }
+
+    private function deleteUnmanaged(): int
+    {
         return parent::delete();
     }
 
     public function upsert(array $values, mixed $uniqueBy, mixed $update = null): int
     {
+        $this->applyBeforeQueryCallbacks();
         $this->assertUnmanagedRows($values);
         if (is_array($update)) {
             $this->assertUnmanagedKey($update);
         }
 
-        return parent::upsert($values, $uniqueBy, $update);
+        if ($uniqueBy === [] || $uniqueBy === '') {
+            throw new InvalidArgumentException('The unique columns must not be empty.');
+        }
+        if ($values === []) {
+            return 0;
+        }
+        if ($update === []) {
+            return (int) $this->insert($values);
+        }
+        $rows = is_array(array_first($values)) ? $values : [$values];
+        foreach ($rows as &$row) {
+            ksort($row);
+        }
+        unset($row);
+        $update ??= array_keys($rows[0]);
+        $existingKey = $this->grammar->wrap('site_settings.key');
+        $protectedKeys = implode(', ', array_map(fn (string $key): string => $this->connection->escape($key), BrandingFieldCatalogue::keys()));
+        $assignments = [];
+        $bindings = [];
+        foreach ($update as $key => $value) {
+            $column = is_int($key) ? $value : $key;
+            $existing = $this->grammar->wrap('site_settings.'.$column);
+            if (is_int($key)) {
+                $incoming = $this->connection->getDriverName() === 'sqlite'
+                    ? $this->grammar->wrap('excluded.'.$column)
+                    : ($this->connection->getConfig('use_upsert_alias')
+                        ? $this->grammar->wrap('laravel_upsert_alias.'.$column)
+                        : 'values('.$this->grammar->wrap($column).')');
+            } elseif ($this->grammar->isExpression($value)) {
+                $incoming = $this->grammar->getValue($value);
+            } else {
+                $incoming = '?';
+                $bindings[] = $value;
+            }
+            $assignments[$column] = new Expression('case when '.$existingKey.' not in ('.$protectedKeys.') then '.$incoming.' else '.$existing.' end');
+        }
+
+        return $this->connection->affectingStatement(
+            $this->grammar->compileUpsert($this, $rows, (array) $uniqueBy, $assignments),
+            $this->cleanBindings([...array_merge(...array_map('array_values', $rows)), ...$bindings]),
+        );
+    }
+
+    /** The exclusion belongs to the DML statement, including every original OR branch. */
+    private function excludeManagedTargets(): void
+    {
+        if ($this->wheres !== []) {
+            $this->wheres = [['type' => 'Nested', 'query' => clone $this, 'boolean' => 'and']];
+        }
+        $this->whereNotIn('site_settings.key', BrandingFieldCatalogue::keys());
     }
 
     public function increment(mixed $column, mixed $amount = 1, array $extra = []): int
     {
-        $this->assertUnmanagedTargets($extra);
-
         return parent::increment($column, $amount, $extra);
     }
 
     public function decrement(mixed $column, mixed $amount = 1, array $extra = []): int
     {
-        $this->assertUnmanagedTargets($extra);
-
         return parent::decrement($column, $amount, $extra);
     }
 
     /** @param array<int|string, mixed> $rows */
     private function assertUnmanagedRows(array $rows): void
     {
-        foreach (isset($rows['key']) ? [$rows] : $rows as $row) {
+        foreach (! is_array(array_first($rows)) ? [$rows] : $rows as $row) {
             if (! is_array($row)) {
                 continue;
             }
