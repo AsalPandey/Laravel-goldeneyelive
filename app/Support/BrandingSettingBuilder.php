@@ -33,7 +33,7 @@ final class BrandingSettingBuilder extends Builder
         }
     }
 
-    /** Compare incoming identities using the actual unique column, including absent protected rows. */
+    /** Compare incoming and storage-converted identities using the actual unique column. */
     private function isManagedKey(string $key): bool
     {
         $keys = BrandingFieldCatalogue::keys();
@@ -44,17 +44,20 @@ final class BrandingSettingBuilder extends Builder
             return false;
         }
         $column = $this->connection->selectOne(
-            'SELECT CHARACTER_SET_NAME AS charset, COLLATION_NAME AS collation FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+            'SELECT CHARACTER_MAXIMUM_LENGTH AS max_length, CHARACTER_SET_NAME AS charset, COLLATION_NAME AS collation FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
             ['site_settings', 'key'],
             false,
         );
-        if ($column === null || ! is_string($column->charset) || ! is_string($column->collation)
+        $length = filter_var($column?->max_length, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($column === null || $length === false || ! is_string($column->charset) || ! is_string($column->collation)
             || preg_match('/\A[a-zA-Z0-9_]+\z/', $column->charset) !== 1 || preg_match('/\A[a-zA-Z0-9_]+\z/', $column->collation) !== 1) {
             throw new LogicException('The SiteSetting key comparison could not be qualified.');
         }
+        $converted = 'CONVERT(? USING '.$column->charset.')';
+        $membership = ' COLLATE '.$column->collation.' IN ('.implode(', ', array_fill(0, count($keys), '?')).')';
         $comparison = $this->connection->selectOne(
-            'SELECT CONVERT(? USING '.$column->charset.') COLLATE '.$column->collation.' IN ('.implode(', ', array_fill(0, count($keys), '?')).') AS protected_key',
-            [$key, ...$keys],
+            'SELECT '.$converted.$membership.' OR LEFT('.$converted.', ?)'.$membership.' AS protected_key',
+            [$key, ...$keys, $key, $length, ...$keys],
             false,
         );
 
