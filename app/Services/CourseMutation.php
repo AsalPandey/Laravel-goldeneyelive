@@ -643,7 +643,23 @@ final class CourseMutation
         $pin = $asset === null ? null : self::row($connection, "SELECT d.*,h.id AS pin_id FROM cms_content_documents d JOIN cms_document_admissions a ON a.document_id=d.id JOIN cms_document_holds h ON h.document_id=d.id WHERE d.owner_type='vault' AND d.owner_key=? AND d.state='Ready' AND h.kind='VaultPin' AND h.audience='library' AND h.expires_at IS NULL", [$asset['id']]);
         $targets = [];
         foreach (['course' => ['courses', 'photo'], 'blog' => ['blog_posts', 'image'], 'category' => ['course_categories', 'image'], 'teacher' => ['teachers', 'photo'], 'testimonial' => ['testimonials', 'photo'], 'notice' => ['notices', 'image'], 'branding' => ['site_settings', 'value']] as $owner => [$table,$column]) {
-            $targets[$owner] = self::rows($connection, 'SELECT * FROM '.$table.' WHERE '.$column.'=? ORDER BY id'.$suffix, [$path]);
+            $exact = $this->profile->driver === 'mysql' ? ' AND CAST('.$column.' AS BINARY)=CAST(? AS BINARY)' : ' AND CAST('.$column.' AS BLOB)=CAST(? AS BLOB)';
+            $predicate = $column.'=?'.$exact;
+            $targets[$owner] = self::rows($connection, 'SELECT * FROM '.$table.' WHERE '.$predicate.' ORDER BY id', [$path, $path]);
+            if ($suffix !== '') {
+                $locked = [];
+                foreach ($targets[$owner] as $target) {
+                    $current = self::row($connection, 'SELECT * FROM '.$table.' WHERE id=? AND '.$predicate.$suffix, [(int) $target['id'], $path, $path]);
+                    if ($current !== null) {
+                        $locked[] = $current;
+                    }
+                }
+                $currentIds = self::rows($connection, 'SELECT id FROM '.$table.' WHERE '.$predicate.' ORDER BY id', [$path, $path]);
+                if (array_column($locked, 'id') !== array_column($currentIds, 'id')) {
+                    throw new CourseMutationRejected('media', 'This image or its references changed. Reload the media library before replacing it.');
+                }
+                $targets[$owner] = $locked;
+            }
         }
 
         return ['asset' => $asset, 'pin' => $pin, 'targets' => $targets, 'generation' => $generation, 'version' => hash('sha256', json_encode([$path, $generation, $asset, $pin, $targets], JSON_THROW_ON_ERROR))];

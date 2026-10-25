@@ -214,6 +214,6 @@ final class SharedHostingMediaVaultBoundaryTest extends TestCase
 
     private function image(): UploadedFile
     {
-        return UploadedFile::fake()->createWithContent('vault.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9k8AAAAASUVORK5CYII='));
+        return UploadedFile::fake()->createWithContent('vault.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='));
     }
 }

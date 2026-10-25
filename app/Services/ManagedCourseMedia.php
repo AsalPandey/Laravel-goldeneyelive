@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Support\BrandingFieldCatalogue;
 use App\Support\CourseMutationRejected;
+use App\Support\MediaVaultBitmap;
 use App\Support\NativeMutationBoundary;
 use App\Support\SharedHostingConnectionProfile;
 use Illuminate\Http\UploadedFile;
@@ -63,7 +64,7 @@ final class ManagedCourseMedia
         }
         if ($vault) {
             $dimensions = @getimagesize($upload->getRealPath());
-            if ($upload->getSize() > 10485760 || ! in_array(strtolower($upload->getClientOriginalExtension()), ['jpg', 'jpeg', 'png', 'gif', 'webp'], true) || $dimensions === false || ($dimensions['mime'] ?? null) !== $mime) {
+            if ($upload->getSize() > 10485760 || ! in_array(strtolower($upload->getClientOriginalExtension()), ['jpg', 'jpeg', 'png', 'gif', 'webp'], true) || $dimensions === false || ($dimensions['mime'] ?? null) !== $mime || ! MediaVaultBitmap::accepts($upload->getRealPath(), $mime)) {
                 throw new CourseMutationRejected('image', 'Choose a valid JPEG, PNG, GIF or WebP image within the upload limit.');
             }
         }

@@ -292,7 +292,7 @@ final class SharedHostingMediaVaultTest extends TestCase
 
     private function image(string $suffix = ''): UploadedFile
     {
-        return UploadedFile::fake()->createWithContent('vault.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9k8AAAAASUVORK5CYII=').$suffix);
+        return UploadedFile::fake()->createWithContent('vault.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=').$suffix);
     }
 
     /** @return array<string, mixed> */
