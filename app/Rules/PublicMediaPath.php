@@ -2,6 +2,7 @@
 
 namespace App\Rules;
 
+use App\Services\MediaVault;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Translation\PotentiallyTranslatedString;
@@ -26,6 +27,14 @@ class PublicMediaPath implements ValidationRule
 
         $path = ltrim(str_replace('\\', '/', trim($value)), '/');
         $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+
+        if (config('goldeneye.phase_iv_media_vault') === true && str_starts_with($path, 'cms-managed/')) {
+            if (app(MediaVault::class)->selectedAsset($path) === null) {
+                $fail('The selected :attribute is no longer available in the Media Vault.');
+            }
+
+            return;
+        }
 
         if (
             $path === ''

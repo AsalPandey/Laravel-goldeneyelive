@@ -18,6 +18,8 @@ return [
 
     'phase_iv_branding' => env('GOLDENEYE_PHASE_IV_BRANDING', false),
 
+    'phase_iv_media_vault' => env('GOLDENEYE_PHASE_IV_MEDIA_VAULT', false),
+
     'permanent_admin_emails' => [
         'asal.pandey@goldeneye.edu.np',
         'admin@goldeneye.edu.np',

@@ -166,15 +166,19 @@
                         <div class="w-12 h-12 border-4 border-brand-gold/20 border-t-brand-gold rounded-full animate-spin"></div>
                         <p class="text-xs font-black uppercase tracking-widest text-neutral-400">Inventorying Assets...</p>
                     </div>
-                    <div id="vaultGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 hidden">
+                    <div id="mediaVaultGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 hidden">
                         {{-- Populated via JS --}}
                     </div>
                 </div>
                 <div class="px-8 py-4 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex flex-wrap justify-between items-center gap-3">
-                    <p class="text-[10px] text-neutral-400 font-bold italic">Note: Only images in site/img/ are managed here.</p>
-                    <form action="{{ route('admin.media.store') }}" method="POST" enctype="multipart/form-data" class="flex flex-wrap items-center justify-end gap-2">
+                    <p class="text-[10px] text-neutral-400 font-bold italic">{{ config('goldeneye.phase_iv_media_vault') ? 'Private uploads are for primary images. Rich text uses existing public library images.' : 'Note: Only images in site/img/ are managed here.' }}</p>
+                    <form id="mediaVaultUploadForm" action="{{ route('admin.media.store') }}" method="POST" enctype="multipart/form-data" class="flex flex-wrap items-center justify-end gap-2">
                         @csrf
-                        <input type="file" name="image" accept="image/jpeg,image/png,image/gif" required class="max-w-56 text-[10px] text-neutral-500">
+                        @if(config('goldeneye.phase_iv_media_vault'))
+                            <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                            <input type="hidden" name="mutation_scope" value="media-vault/v1">
+                        @endif
+                        <input type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" required class="max-w-56 text-[10px] text-neutral-500">
                         <button type="submit" class="rounded-lg bg-brand-dark px-3 py-2 text-[9px] font-black uppercase text-brand-gold">Upload Image</button>
                     </form>
                     @role('Admin')
@@ -198,6 +202,7 @@
                 
                 const modal = document.getElementById('mediaVaultModal');
                 modal.classList.remove('hidden');
+                document.getElementById('mediaVaultUploadForm').classList.remove('hidden');
                 
                 fetchVaultAssets();
             };
@@ -208,6 +213,9 @@
                 window.GoldenEyeMediaVault.richTextSelectionCallback = selectionCallback;
 
                 document.getElementById('mediaVaultModal').classList.remove('hidden');
+                @if(config('goldeneye.phase_iv_media_vault'))
+                    document.getElementById('mediaVaultUploadForm').classList.add('hidden');
+                @endif
                 fetchVaultAssets();
             };
 
@@ -225,14 +233,16 @@
             };
 
             window.fetchVaultAssets = async function () {
-                const grid = document.getElementById('vaultGrid');
+                const grid = document.getElementById('mediaVaultGrid');
                 const loading = document.getElementById('vaultLoading');
                 
                 grid.classList.add('hidden');
                 loading.classList.remove('hidden');
 
                 try {
-                    const response = await fetch('{{ route("admin.media.index") }}', {
+                    const vaultUrl = new URL(@js(route('admin.media.index')));
+                    if (window.GoldenEyeMediaVault.richTextSelectionCallback) vaultUrl.searchParams.set('legacy', '1');
+                    const response = await fetch(vaultUrl, {
                         headers: {
                             'Accept': 'application/json',
                         },
@@ -240,26 +250,33 @@
                     const data = await response.json();
                     
                     grid.innerHTML = '';
+                    window.GoldenEyeMediaVault.assetUrls = {};
                     data.images.forEach(img => {
                         const card = document.createElement('div');
                         card.className = 'group cursor-pointer rounded-2xl border border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-800 overflow-hidden hover:shadow-xl hover:border-brand-gold/40 transition-all';
                         card.onclick = () => selectVaultAsset(img.path);
                         const assetBase = "{{ asset('') }}";
-                        const fullPath = assetBase + img.path;
+                        const fullPath = img.url || assetBase + img.path;
+                        window.GoldenEyeMediaVault.assetUrls[img.path] = fullPath;
                         
                         card.innerHTML = `
                             <div class="aspect-square bg-zinc-50 dark:bg-zinc-900 overflow-hidden relative">
-                                <img src="${fullPath}" class="w-full h-full object-cover transition-transform group-hover:scale-110">
+                                <img class="w-full h-full object-cover transition-transform group-hover:scale-110">
                                 <div class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-all flex flex-col items-center justify-center p-3 gap-2">
-                                    <button type="button" onclick="selectVaultAsset('${img.path}')" class="w-full py-2 bg-emerald-500 text-white text-[9px] font-black uppercase rounded-lg hover:bg-emerald-600 shadow-lg">Select File</button>
-                                    <button type="button" onclick="event.stopPropagation(); copyPathToClipboard('${img.path}', this)" class="w-full py-2 bg-white/10 text-white text-[9px] font-black uppercase rounded-lg hover:bg-white/20 border border-white/20">Copy Path</button>
+                                    <button type="button" data-vault-select class="w-full py-2 bg-emerald-500 text-white text-[9px] font-black uppercase rounded-lg hover:bg-emerald-600 shadow-lg">Select File</button>
+                                    <button type="button" data-vault-copy class="w-full py-2 bg-white/10 text-white text-[9px] font-black uppercase rounded-lg hover:bg-white/20 border border-white/20">Copy Path</button>
                                 </div>
                             </div>
                             <div class="p-3">
-                                <p class="text-[10px] font-black uppercase truncate text-neutral-700 dark:text-neutral-300">${img.name}</p>
-                                <p class="text-[8px] text-neutral-400 font-bold">${img.size}</p>
+                                <p data-vault-name class="text-[10px] font-black uppercase truncate text-neutral-700 dark:text-neutral-300"></p>
+                                <p data-vault-size class="text-[8px] text-neutral-400 font-bold"></p>
                             </div>
                         `;
+                        card.querySelector('img').src = fullPath;
+                        card.querySelector('[data-vault-name]').textContent = img.name;
+                        card.querySelector('[data-vault-size]').textContent = img.size;
+                        card.querySelector('[data-vault-select]').onclick = (event) => { event.stopPropagation(); selectVaultAsset(img.path); };
+                        card.querySelector('[data-vault-copy]').onclick = (event) => { event.stopPropagation(); copyPathToClipboard(img.path, event.currentTarget); };
                         grid.appendChild(card);
                     });
                     
@@ -281,7 +298,7 @@
                 }
                 if (window.GoldenEyeMediaVault.currentPreviewTarget) {
                     const baseUrl = "{{ asset('') }}".replace(/\/$/, '');
-                    window.GoldenEyeMediaVault.currentPreviewTarget.src = baseUrl + '/' + path.replace(/^\//, '');
+                    window.GoldenEyeMediaVault.currentPreviewTarget.src = window.GoldenEyeMediaVault.assetUrls?.[path] || baseUrl + '/' + path.replace(/^\//, '');
                 }
                 if (richTextSelectionCallback) {
                     richTextSelectionCallback(path);

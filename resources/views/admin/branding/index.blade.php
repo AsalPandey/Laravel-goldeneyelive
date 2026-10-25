@@ -913,7 +913,11 @@
             <div id="tab-vault" class="branding-tab-content space-y-10">
                 <div class="guide-box bg-zinc-900 border-zinc-800">
                     <div class="guide-title text-[#C5A059]"><i class="fas fa-info-circle"></i> Branding Guide: Media Vault</div>
-                    <p class="guide-text text-zinc-400">This is your central storage. Assets marked as **"Active"** are currently linked to a model or branding field. **"Unused"** assets can be safely purged to save server space. You can **"Pick"** assets from here when editing other branding tabs.</p>
+                    @if(config('goldeneye.phase_iv_media_vault'))
+                        <p class="guide-text text-zinc-400">Choose images for primary image fields. New uploads stay private until used by website content. Removing an image from this library preserves referenced and held copies; cleanup happens later. Existing public artwork is retained. Rich text uses existing public images.</p>
+                    @else
+                        <p class="guide-text text-zinc-400">This is your central storage. Assets marked as **"Active"** are currently linked to a model or branding field. **"Unused"** assets can be safely purged to save server space. You can **"Pick"** assets from here when editing other branding tabs.</p>
+                    @endif
                 </div>
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-zinc-900 p-8 rounded-[32px] text-white">
                     <div class="flex-1">
@@ -926,29 +930,50 @@
                     </div>
                     <div class="flex items-center gap-4">
                         @if($isAdmin)
-                            <button form="brandingPurgeForm" type="submit" class="px-6 py-4 rounded-2xl bg-red-50 text-red-600 border border-red-100 font-black uppercase text-[10px] hover:bg-red-600 hover:text-white transition-all">
-                                <i class="fa fa-broom mr-2"></i> Permanently Delete Unused
+                            <button form="brandingPurgeForm" type="submit" @disabled(config('goldeneye.phase_iv_media_vault') && collect($images)->where('managed', true)->where('is_unused', true)->isEmpty()) class="px-6 py-4 rounded-2xl bg-red-50 text-red-600 border border-red-100 font-black uppercase text-[10px] hover:bg-red-600 hover:text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                                <i class="fa fa-broom mr-2"></i> {{ config('goldeneye.phase_iv_media_vault') ? 'Remove unused library images' : 'Permanently Delete Unused' }}
                             </button>
                         @endif
                         <label class="cursor-pointer bg-[#C5A059] text-[#050C1C] px-10 py-4 rounded-2xl font-black uppercase text-xs hover:bg-white transition-all flex items-center gap-3 shadow-xl">
                             <i class="fa fa-cloud-upload-alt text-lg"></i> Upload
-                            <input form="brandingAssetUploadForm" type="file" name="image" class="hidden" onchange="document.getElementById('brandingAssetUploadForm').requestSubmit()">
+                            <input form="brandingAssetUploadForm" type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" onchange="document.getElementById('brandingAssetUploadForm').requestSubmit()">
                         </label>
                     </div>
                 </div>
 
+                @if(config('goldeneye.phase_iv_media_vault'))
+                    <div id="vaultReplacePanel" class="hidden rounded-2xl border border-amber-200 bg-amber-50 p-5 space-y-3">
+                        <p id="vaultReplaceDescription" class="text-sm font-bold text-zinc-800"></p>
+                        <p class="text-xs text-zinc-600">Replace the matching primary images across the listed website sections. Embedded images and existing held copies stay unchanged.</p>
+                        <input form="brandingVaultReplaceForm" type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" required>
+                        <button form="brandingVaultReplaceForm" type="submit" class="rounded-xl bg-zinc-900 px-5 py-3 text-xs font-bold text-white">Confirm replacement</button>
+                    </div>
+                @endif
                 <div class="brand-hub-grid" id="vaultGrid">
                 @forelse($images as $image)
                     <div class="vault-asset-card bg-white border rounded-[24px] overflow-hidden flex flex-col shadow-sm group border-zinc-100" data-name="{{ strtolower($image['name']) }}">
                         <div class="h-48 bg-zinc-50 relative overflow-hidden">
-                            <img src="{{ asset($image['path']) }}" class="w-full h-full object-contain p-4 group-hover:scale-105 transition-transform">
+                            <img src="{{ $image['url'] ?? asset($image['path']) }}" class="w-full h-full object-contain p-4 group-hover:scale-105 transition-transform">
                             <div class="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center p-4 text-center space-y-2">
-                                <button type="button" onclick="selectAsset('{{ $image['path'] }}')" class="vault-select-btn hidden w-full py-2 bg-emerald-500 text-white text-[9px] font-black uppercase rounded-lg">Select File</button>
-                                <button type="button" onclick="copyToClipboard('{{ $image['path'] }}', this)" class="px-3 py-1 bg-white/10 text-white text-[8px] font-black uppercase rounded-lg border border-white/20">Copy Path</button>
+                                <button type="button" onclick="selectAsset(@js($image['path']), @js($image['url'] ?? asset($image['path'])))" class="vault-select-btn hidden w-full py-2 bg-emerald-500 text-white text-[9px] font-black uppercase rounded-lg">Select File</button>
+                                <button type="button" onclick="copyToClipboard(@js($image['path']), this)" class="px-3 py-1 bg-white/10 text-white text-[8px] font-black uppercase rounded-lg border border-white/20">Copy Path</button>
                             </div>
                         </div>
                         <div class="p-4 border-t border-zinc-50 flex-grow">
                             <p class="text-[10px] font-black uppercase text-zinc-800 truncate">{{ $image['name'] }}</p>
+                            @if(config('goldeneye.phase_iv_media_vault'))
+                                <p class="mt-2 text-xs text-zinc-500">{{ implode(', ', $image['uses'] ?? []) ?: 'No website content references' }}</p>
+                                @if($isAdmin)
+                                    <div class="mt-3 flex flex-wrap gap-2">
+                                        <button type="button" onclick="replaceVaultAsset(@js($image['path']))" class="rounded-lg border border-zinc-200 px-3 py-2 text-xs font-bold">Replace</button>
+                                        @if($image['managed'] ?? false)
+                                            <button type="button" onclick="removeVaultAsset(@js($image['path']), @js($image['version']))" class="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">Remove from library</button>
+                                        @else
+                                            <span class="self-center text-xs text-zinc-500">Public artwork retained</span>
+                                        @endif
+                                    </div>
+                                @endif
+                            @endif
                             <div class="flex justify-between items-center mt-2">
                                 <span class="text-[8px] font-black uppercase {{ $image['is_unused'] ? 'text-amber-500' : 'text-emerald-500' }}">{{ $image['is_unused'] ? 'Unused' : 'Active' }}</span>
                                 <span class="text-[8px] text-zinc-400 font-bold uppercase">{{ $image['size'] }}</span>
@@ -969,13 +994,38 @@
         </form>
 
         @if($isAdmin)
-            <form id="brandingPurgeForm" action="{{ route('admin.branding.asset.purge') }}" method="POST" onsubmit="return confirm('Permanently delete every unused media asset? This cannot be undone.')">
+            <form id="brandingPurgeForm" action="{{ route('admin.branding.asset.purge') }}" method="POST" onsubmit="return confirm(@js(config('goldeneye.phase_iv_media_vault') ? 'Remove up to 25 unused private images from library selection? Referenced and held bytes remain protected.' : 'Permanently delete every unused media asset? This cannot be undone.'))">
                 @csrf
+                @if(config('goldeneye.phase_iv_media_vault'))
+                    <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                    <input type="hidden" name="mutation_scope" value="media-vault/v1">
+                    @foreach(collect($images)->where('managed', true)->where('is_unused', true)->take(25) as $unusedImage)
+                        <input type="hidden" name="versions[{{ $unusedImage['path'] }}]" value="{{ $unusedImage['version'] }}">
+                    @endforeach
+                @endif
             </form>
         @endif
         <form id="brandingAssetUploadForm" action="{{ route('admin.branding.asset.store') }}" method="POST" enctype="multipart/form-data">
             @csrf
+            @if(config('goldeneye.phase_iv_media_vault'))
+                <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                <input type="hidden" name="mutation_scope" value="media-vault/v1">
+            @endif
         </form>
+        @if(config('goldeneye.phase_iv_media_vault'))
+            <form id="brandingVaultReplaceForm" action="{{ route('admin.branding.asset.store') }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                <input type="hidden" name="mutation_scope" value="media-vault/v1">
+                <input type="hidden" name="replace_path"><input type="hidden" name="expected">
+            </form>
+            <form id="brandingVaultRemoveForm" action="{{ route('admin.branding.asset.destroy') }}" method="POST">
+                @csrf @method('DELETE')
+                <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
+                <input type="hidden" name="mutation_scope" value="media-vault/v1">
+                <input type="hidden" name="path"><input type="hidden" name="expected">
+            </form>
+        @endif
     </div>
 
     <script>
@@ -1001,7 +1051,7 @@
             });
         };
 
-        window.selectAsset = function (path) {
+        window.selectAsset = function (path, previewUrl = null) {
             if (window.GoldenEyeBranding.activePickerInput) {
                 const input = document.getElementById(window.GoldenEyeBranding.activePickerInput);
                 if (input) {
@@ -1012,7 +1062,7 @@
                         if (img) {
                             // Fix: Use absolute-style path relative to project root
                             const baseUrl = "{{ asset('') }}".replace(/\/$/, '');
-                            img.src = baseUrl + '/' + path.replace(/^\//, '');
+                            img.src = previewUrl || baseUrl + '/' + path.replace(/^\//, '');
                         }
                     }
                 }
@@ -1020,6 +1070,27 @@
                 switchTab(window.lastActiveTabBeforePicker || 'visuals');
                 document.querySelectorAll('.vault-select-btn').forEach(b => b.style.display = 'none');
             }
+        };
+
+        window.replaceVaultAsset = async function (path) {
+            try {
+                const url = new URL(@js(route('admin.media.selection')));
+                url.searchParams.set('path', path);
+                const response = await fetch(url, {headers: {'Accept': 'application/json'}});
+                if (!response.ok) throw new Error('Unavailable');
+                const result = await response.json();
+                const form = document.getElementById('brandingVaultReplaceForm');
+                form.elements.replace_path.value = path;
+                form.elements.expected.value = result.version;
+                document.getElementById('vaultReplaceDescription').textContent = 'Replace: ' + path;
+                document.getElementById('vaultReplacePanel').classList.remove('hidden');
+            } catch (error) { window.alert('Reload the media library before replacing this image.'); }
+        };
+        window.removeVaultAsset = function (path, version) {
+            if (!window.confirm('Remove this image from library selection? Existing website references and held copies remain available.')) return;
+            const form = document.getElementById('brandingVaultRemoveForm');
+            form.elements.path.value = path; form.elements.expected.value = version;
+            form.requestSubmit();
         };
 
         window.switchTab = function (tabId) {

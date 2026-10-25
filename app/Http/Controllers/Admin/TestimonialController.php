@@ -189,6 +189,7 @@ class TestimonialController extends Controller
                     : $media->stage($request->file('photo'), $receipt, $actor, 'testimonial');
             }
             $legacyPath = $validated['photo_path'] ?? null;
+            $asset ??= $this->managedLibrarySelection($legacyPath, 'photo_path');
             unset($validated['mutation_id'], $validated['mutation_scope'], $validated['photo_path'], $validated['remove_photo']);
             $validated['is_featured'] = $request->boolean('is_featured');
             if ($asset === null && $request->boolean('remove_photo')) {

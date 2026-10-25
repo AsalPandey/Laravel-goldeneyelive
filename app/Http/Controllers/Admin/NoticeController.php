@@ -338,6 +338,7 @@ class NoticeController extends Controller
                     : $media->stage($request->file('image'), $receipt, $actor, 'notice');
             }
             $legacyPath = $validated['image_path'] ?? null;
+            $asset ??= $this->managedLibrarySelection($legacyPath, 'image_path');
             unset($validated['mutation_id'], $validated['mutation_scope'], $validated['image_path'], $validated['remove_image']);
             $validated['is_urgent'] = $request->boolean('is_urgent');
             if ($asset === null && $request->boolean('remove_image')) {

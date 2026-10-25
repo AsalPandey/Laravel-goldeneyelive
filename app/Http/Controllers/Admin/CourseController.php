@@ -321,6 +321,7 @@ class CourseController extends Controller
             throw ValidationException::withMessages([$exception->field => $exception->getMessage()]);
         }
         $legacyPath = $validated['photo_path'] ?? null;
+        $asset ??= $this->managedLibrarySelection($legacyPath, 'photo_path');
         unset($validated['mutation_id'], $validated['mutation_scope'], $validated['photo'], $validated['photo_path'], $validated['faqs']);
         if ($asset === null && filled($legacyPath)) {
             $validated['photo'] = $legacyPath;

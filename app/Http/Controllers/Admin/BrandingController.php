@@ -4,8 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\BrandingRequest;
-use App\Http\Requests\Admin\DestroyAssetRequest;
-use App\Http\Requests\Admin\StoreAssetRequest;
+use App\Http\Requests\Admin\MediaVaultRequest;
 use App\Models\BlogPost;
 use App\Models\Course;
 use App\Models\CourseCategory;
@@ -16,6 +15,7 @@ use App\Models\Testimonial;
 use App\Services\CourseCacheInvalidation;
 use App\Services\CourseMutation;
 use App\Services\ManagedCourseMedia;
+use App\Services\MediaVault;
 use App\Support\BrandingFieldCatalogue;
 use App\Support\CmsPublicContent;
 use App\Support\CourseMutationRejected;
@@ -24,7 +24,6 @@ use App\Traits\InteractsWithAssets;
 use Illuminate\Database\Connection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
@@ -98,6 +97,9 @@ class BrandingController extends Controller
         }
 
         // 3. Calculate Brand Completeness (Dynamic Analytics)
+        if (config('goldeneye.phase_iv_media_vault') === true) {
+            $images = app(MediaVault::class)->images((int) request()->user()->getAuthIdentifier(), false, true);
+        }
         $expectedKeys = [
             'hero_title', 'hero_subtitle', 'hero_cta_1_text', 'hero_image',
             'site_logo', 'site_favicon', 'site_email', 'site_phone', 'site_address',
@@ -297,6 +299,13 @@ class BrandingController extends Controller
                         : $media->stage($request->file($key), $receipt, $actor, 'branding:'.$key);
                 }
                 $changes[$key] = ['value' => $asset !== null || $remove ? '' : $this->normalizePublicAssetPath($path), 'expected' => $versions[$key] ?? '', 'asset' => $asset];
+                if ($asset === null && ! $remove && filled($path)) {
+                    $selected = $this->managedLibrarySelection($path, $key.'_path');
+                    if ($selected !== null) {
+                        $changes[$key]['asset'] = $selected;
+                        $changes[$key]['value'] = '';
+                    }
+                }
             }
             if ($changes !== []) {
                 app(CourseMutation::class)->saveBranding($receipt, $actor, $changes);
@@ -314,8 +323,11 @@ class BrandingController extends Controller
     /**
      * Asset Vault Management (Upload/Replace/Delete)
      */
-    public function storeAsset(StoreAssetRequest $request): RedirectResponse
+    public function storeAsset(MediaVaultRequest $request): RedirectResponse
     {
+        if (config('goldeneye.phase_iv_media_vault') === true) {
+            return app(MediaController::class)->store($request);
+        }
         $owner = DB::connection();
         $file = $request->file('image');
         $oldPath = $request->validated('replace_path');
@@ -355,8 +367,11 @@ class BrandingController extends Controller
         return back();
     }
 
-    public function destroyAsset(DestroyAssetRequest $request): RedirectResponse
+    public function destroyAsset(MediaVaultRequest $request): RedirectResponse
     {
+        if (config('goldeneye.phase_iv_media_vault') === true) {
+            return $this->changeVaultLibrary($request, 'remove');
+        }
         $owner = DB::connection();
         $requestedPath = $request->validated('path');
 
@@ -388,8 +403,11 @@ class BrandingController extends Controller
         return back()->with('error', 'File not found or protected.');
     }
 
-    public function purgeAssets(Request $request)
+    public function purgeAssets(MediaVaultRequest $request)
     {
+        if (config('goldeneye.phase_iv_media_vault') === true) {
+            return $this->changeVaultLibrary($request, 'purge');
+        }
         $owner = DB::connection();
         $this->clearSiteCache();
         $usedAssets = $this->getUsedAssets();
@@ -417,6 +435,27 @@ class BrandingController extends Controller
         Alert::success('Purge Complete', "Successfully removed {$purgedCount} unused assets from the server.");
 
         return back();
+    }
+
+    private function changeVaultLibrary(MediaVaultRequest $request, string $operation): RedirectResponse
+    {
+        $input = $request->validated();
+        try {
+            $result = app(CourseMutation::class)->vault($input['mutation_id'], 'user:'.$request->user()->getAuthIdentifier(), $operation, $operation === 'purge' ? ['versions' => $input['versions']] : ['path' => $input['path'], 'expected' => $input['expected']]);
+        } catch (CourseMutationRejected $error) {
+            throw ValidationException::withMessages([$error->field => $error->getMessage()]);
+        } catch (\Throwable $error) {
+            report($error);
+
+            return back()->withInput()->withErrors(['media' => 'The library change could not be confirmed. Reload and retry the same form.']);
+        }
+        $cache = app(CourseCacheInvalidation::class)->flush('vault');
+        $message = $result['removed'].' image(s) removed from library selection. '.$result['protected'].' image(s) remain protected. Referenced and held bytes remain available; legacy public files are retained.';
+        if ($cache['pending']) {
+            $message .= ' The cache refresh is pending.';
+        }
+
+        return back()->with('success', $message);
     }
 
     /**

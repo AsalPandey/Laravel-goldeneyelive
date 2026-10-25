@@ -174,6 +174,7 @@ class CourseCategoryController extends Controller
                     : $media->stage($request->file('image'), $receipt, $actor, 'category');
             }
             $legacyPath = $validated['image_path'] ?? null;
+            $asset ??= $this->managedLibrarySelection($legacyPath, 'image_path');
             unset($validated['mutation_id'], $validated['mutation_scope'], $validated['image'], $validated['image_path'], $validated['remove_image']);
             $validated['order_priority'] = (int) ($validated['order_priority'] ?? 0);
             if ($asset === null && $request->boolean('remove_image')) {

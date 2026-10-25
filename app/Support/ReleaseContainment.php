@@ -41,6 +41,10 @@ class ReleaseContainment
             return false;
         }
         [$controller, $method] = explode('@', $action, 2);
+        if (config('goldeneye.phase_iv_media_vault') === true
+            && (($controller === BrandingController::class && in_array($method, ['storeAsset', 'destroyAsset', 'purgeAssets'], true)) || ($controller === MediaController::class && $method === 'store'))) {
+            return false;
+        }
         if ($controller === BrandingController::class && $method === 'update' && config('goldeneye.phase_iv_branding') === true) {
             return false;
         }

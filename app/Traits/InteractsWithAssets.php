@@ -10,6 +10,7 @@ use App\Models\Notice;
 use App\Models\SiteSetting;
 use App\Models\Teacher;
 use App\Models\Testimonial;
+use App\Services\ManagedCourseMedia;
 use App\Support\ReleaseContainment;
 use App\Support\TracksUploadTransactionContinuity;
 use App\Support\UploadTransactionSafety;
@@ -27,6 +28,22 @@ use Throwable;
 
 trait InteractsWithAssets
 {
+    protected function managedLibrarySelection(?string $path, string $field = 'image'): ?string
+    {
+        if ($path !== null) {
+            $path = ltrim(str_replace('\\', '/', trim($path)), '/');
+        }
+        if (config('goldeneye.phase_iv_media_vault') !== true || $path === null || ! str_starts_with($path, 'cms-managed/')) {
+            return null;
+        }
+        $asset = app(ManagedCourseMedia::class)->vaultSelection($path);
+        if ($asset === null) {
+            throw ValidationException::withMessages([$field => 'This image is no longer available in the media library. Reload and choose another image.']);
+        }
+
+        return $asset;
+    }
+
     /** @var array<string, true> */
     private array $ownedUploads = [];
 

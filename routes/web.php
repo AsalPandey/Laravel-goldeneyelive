@@ -122,6 +122,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::resource('notices', NoticeController::class)->except('destroy')->middlewareFor(['edit', 'update'], 'role:Admin');
             Route::patch('notices/{id}/toggle', [NoticeController::class, 'toggleStatus'])->name('notices.toggle')->middleware('role:Admin');
             Route::get('media', [MediaController::class, 'index'])->name('media.index');
+            Route::get('media/selection', [MediaController::class, 'selection'])->name('media.selection')->middleware('role:Admin');
             Route::post('media', [MediaController::class, 'store'])->name('media.store');
 
             // Website content and non-destructive media operations

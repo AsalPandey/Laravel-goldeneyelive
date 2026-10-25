@@ -17,7 +17,7 @@ class RecoverCourseMedia extends Command
      */
     public function handle(): int
     {
-        if (config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_blog') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true && config('goldeneye.phase_iv_testimonials') !== true && config('goldeneye.phase_iv_notices') !== true && config('goldeneye.phase_iv_branding') !== true) {
+        if (config('goldeneye.phase_iv_courses') !== true && config('goldeneye.phase_iv_blog') !== true && config('goldeneye.phase_iv_categories') !== true && config('goldeneye.phase_iv_teachers') !== true && config('goldeneye.phase_iv_testimonials') !== true && config('goldeneye.phase_iv_notices') !== true && config('goldeneye.phase_iv_branding') !== true && config('goldeneye.phase_iv_media_vault') !== true) {
             $this->error('The Phase IV Course implementation is not enabled.');
 
             return self::FAILURE;
@@ -31,9 +31,10 @@ class RecoverCourseMedia extends Command
         $noticeCacheResult = config('goldeneye.phase_iv_notices') === true ? $cache->flush('notice') : null;
         $testimonialCacheResult = config('goldeneye.phase_iv_testimonials') === true ? $cache->flush('testimonial') : null;
         $brandingCacheResult = config('goldeneye.phase_iv_branding') === true ? $cache->flush('branding') : null;
+        $vaultCacheResult = config('goldeneye.phase_iv_media_vault') === true ? $cache->flush('vault') : null;
         $mediaResult = $media->collect((int) $this->option('limit'));
-        $this->line(json_encode(['branding_cache' => $brandingCacheResult, 'notice_cache' => $noticeCacheResult, 'testimonial_cache' => $testimonialCacheResult, 'teacher_cache' => $teacherCacheResult, 'category_cache' => $categoryCacheResult, 'cache' => $cacheResult, 'media' => $mediaResult, ...($blogCacheResult === null ? [] : ['blog_cache' => $blogCacheResult])], JSON_THROW_ON_ERROR));
+        $this->line(json_encode(['vault_cache' => $vaultCacheResult, 'branding_cache' => $brandingCacheResult, 'notice_cache' => $noticeCacheResult, 'testimonial_cache' => $testimonialCacheResult, 'teacher_cache' => $teacherCacheResult, 'category_cache' => $categoryCacheResult, 'cache' => $cacheResult, 'media' => $mediaResult, ...($blogCacheResult === null ? [] : ['blog_cache' => $blogCacheResult])], JSON_THROW_ON_ERROR));
 
-        return ($brandingCacheResult['pending'] ?? false) || ($noticeCacheResult['pending'] ?? false) || ($testimonialCacheResult['pending'] ?? false) || ($teacherCacheResult['pending'] ?? false) || ($categoryCacheResult['pending'] ?? false) || $cacheResult['pending'] || ($blogCacheResult['pending'] ?? false) || $mediaResult['failed'] ? self::FAILURE : self::SUCCESS;
+        return ($vaultCacheResult['pending'] ?? false) || ($brandingCacheResult['pending'] ?? false) || ($noticeCacheResult['pending'] ?? false) || ($testimonialCacheResult['pending'] ?? false) || ($teacherCacheResult['pending'] ?? false) || ($categoryCacheResult['pending'] ?? false) || $cacheResult['pending'] || ($blogCacheResult['pending'] ?? false) || $mediaResult['failed'] ? self::FAILURE : self::SUCCESS;
     }
 }

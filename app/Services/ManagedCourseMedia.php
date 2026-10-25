@@ -56,9 +56,16 @@ final class ManagedCourseMedia
         }
         $mime = $upload->getMimeType();
         $branding = is_string($blog) && str_starts_with($blog, 'branding:');
-        $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', ...($branding ? ['image/webp' => 'webp'] : [])][$mime] ?? null;
+        $vault = $blog === 'vault';
+        $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', ...($branding || $vault ? ['image/webp' => 'webp'] : [])][$mime] ?? null;
         if ($extension === null || ! $upload->isValid() || $upload->getSize() <= 0) {
             throw new CourseMutationRejected('photo', $branding ? 'Choose a valid JPEG, PNG, GIF or WebP image.' : 'Choose a valid JPEG, PNG or GIF image.');
+        }
+        if ($vault) {
+            $dimensions = @getimagesize($upload->getRealPath());
+            if ($upload->getSize() > 10485760 || ! in_array(strtolower($upload->getClientOriginalExtension()), ['jpg', 'jpeg', 'png', 'gif', 'webp'], true) || $dimensions === false || ($dimensions['mime'] ?? null) !== $mime) {
+                throw new CourseMutationRejected('image', 'Choose a valid JPEG, PNG, GIF or WebP image within the upload limit.');
+            }
         }
         $identity = self::identity(self::imageFamily($blog).$actor.':'.$mutationId);
         $key = self::identity(bin2hex(random_bytes(32))).'.'.$extension;
@@ -221,6 +228,100 @@ final class ManagedCourseMedia
     }
 
     /** Returns only a checked private filename; the route opens it before returning a stream. */
+    public function vaultSelection(string $path): ?string
+    {
+        if (! preg_match('~\Acms-managed/([0-9a-f-]{36}\.(?:jpg|png|gif|webp))\z~', $path, $matches)) {
+            return null;
+        }
+        $connection = null;
+        $state = NativeMutationBoundary::enter();
+        try {
+            $connection = $this->profile->open();
+            $asset = self::row($connection, 'SELECT id FROM cms_media_assets WHERE object_key=?', [$matches[1]]);
+            $metadata = $asset === null ? null : $this->vaultMetadata($connection, $asset['id']);
+        } finally {
+            $connection = null;
+            NativeMutationBoundary::leave($state);
+        }
+
+        return $metadata !== null && $this->validVaultBytes($metadata) ? $metadata['id'] : null;
+    }
+
+    /** @return ?array{hold: string,asset: string,payload: array<string,mixed>} */
+    public function vaultPreview(string $asset, string $audience): ?array
+    {
+        if (! preg_match('/\Auser:[1-9][0-9]*\z/', $audience)) {
+            throw new LogicException('Vault previews require an authenticated audience.');
+        }
+        $connection = null;
+        $began = false;
+        $commit = false;
+        $state = NativeMutationBoundary::enter();
+        try {
+            $connection = $this->profile->open();
+            $connection->beginTransaction();
+            $began = true;
+            self::row($connection, 'SELECT id FROM cms_media_assets WHERE id=?'.($this->profile->driver === 'mysql' ? ' FOR UPDATE' : ''), [$asset]);
+            $metadata = $this->vaultMetadata($connection, $asset);
+            if ($metadata === null) {
+                $connection->rollBack();
+                $began = false;
+
+                return null;
+            }
+            $hold = self::identity(bin2hex(random_bytes(32)));
+            self::write($connection, 'INSERT INTO cms_document_holds (id,document_id,kind,audience,expires_at) VALUES (?,?,?,?,?)', [$hold, $metadata['document_id'], 'AuthenticatedPreview', $audience, gmdate('Y-m-d H:i:s', time() + 86400)]);
+            $commit = true;
+            $connection->commit();
+        } catch (Throwable $vaultError) {
+            if ($began && ! $commit) {
+                try {
+                    $connection->rollBack();
+                } catch (Throwable $secondary) {
+                    $this->lastSecondaryFailure = $secondary::class.': '.$secondary->getMessage();
+                }
+            }
+            throw $vaultError;
+        } finally {
+            $connection = null;
+            NativeMutationBoundary::leave($state);
+        }
+        if (! $this->validVaultBytes($metadata)) {
+            return null;
+        }
+
+        return ['hold' => $hold, 'asset' => $asset, 'payload' => json_decode($metadata['payload'], true, flags: JSON_THROW_ON_ERROR)];
+    }
+
+    /** @return ?array<string,mixed> */
+    private function vaultMetadata(PDO $connection, string $asset): ?array
+    {
+        $row = self::row($connection, "SELECT a.*,d.id AS document_id,d.payload,d.payload_hash,d.manifest_hash,d.coverage_version FROM cms_media_assets a JOIN cms_asset_admissions x ON x.asset_id=a.id JOIN cms_content_documents d ON d.owner_key=a.id AND d.owner_type='vault' JOIN cms_document_admissions y ON y.document_id=d.id JOIN cms_document_holds h ON h.document_id=d.id WHERE a.id=? AND a.state='Ready' AND d.state='Ready' AND h.kind='VaultPin' AND h.audience='library' AND h.expires_at IS NULL", [$asset]);
+        if ($row === null) {
+            return null;
+        }
+        $payload = json_decode($row['payload'], true);
+        $manifest = [['asset' => $asset, 'slot' => 'image']];
+        $reference = self::row($connection, "SELECT asset_id FROM cms_media_references WHERE document_id=? AND slot='image'", [$row['document_id']]);
+        $count = self::row($connection, 'SELECT COUNT(*) AS total FROM cms_media_references WHERE document_id=?', [$row['document_id']]);
+        if (! is_array($payload) || ! is_string($payload['name'] ?? null) || $payload !== ['asset' => $asset, 'name' => $payload['name'], 'key' => $row['object_key'], 'sha256' => $row['sha256'], 'bytes' => (int) $row['byte_size'], 'mime' => $row['mime_type']] || (int) $row['coverage_version'] !== 1 || hash('sha256', $row['payload']) !== $row['payload_hash'] || hash('sha256', json_encode($manifest, JSON_THROW_ON_ERROR)) !== $row['manifest_hash'] || ($reference['asset_id'] ?? null) !== $asset || (int) ($count['total'] ?? 0) !== 1) {
+            return null;
+        }
+
+        return $row;
+    }
+
+    /** @param array<string,mixed> $metadata */
+    private function validVaultBytes(array $metadata): bool
+    {
+        if (! preg_match('/\A[0-9a-f-]{36}\.(jpg|png|gif|webp)\z/', $metadata['object_key']) || ! is_string($metadata['sha256']) || ! preg_match('/\A[0-9a-f]{64}\z/', $metadata['sha256'])) {
+            return false;
+        }
+        $filename = $this->directory.'/'.$metadata['object_key'];
+
+        return ! is_link($filename) && is_file($filename) && @filesize($filename) === (int) $metadata['byte_size'] && @hash_file('sha256', $filename) === $metadata['sha256'];
+    }
+
     public function heldFile(string $hold, string $asset, string $audience = 'public'): ?string
     {
         $connection = null;
@@ -248,6 +349,20 @@ final class ManagedCourseMedia
             $filename = $this->heldFile($hold, $asset, $audience);
             if ($filename === null || is_link($filename) || ! is_file($filename)) {
                 return null;
+            }
+            if (config('goldeneye.phase_iv_media_vault') === true) {
+                $connection = null;
+                $state = NativeMutationBoundary::enter();
+                try {
+                    $connection = $this->profile->open();
+                    $metadata = self::row($connection, 'SELECT * FROM cms_media_assets WHERE id=? AND state=?', [$asset, 'Ready']);
+                } finally {
+                    $connection = null;
+                    NativeMutationBoundary::leave($state);
+                }
+                if ($metadata === null || ! $this->validVaultBytes($metadata)) {
+                    return null;
+                }
             }
             $stream = fopen($filename, 'rb');
             if ($stream === false) {
@@ -320,6 +435,9 @@ final class ManagedCourseMedia
 
     private static function imageFamily(bool|string $owner): string
     {
+        if ($owner === 'vault') {
+            return 'vault-image:';
+        }
         if (is_string($owner) && str_starts_with($owner, 'branding:')) {
             if (! in_array(substr($owner, 9), BrandingFieldCatalogue::IMAGE_KEYS, true)) {
                 throw new LogicException('Choose an existing Branding image field.');

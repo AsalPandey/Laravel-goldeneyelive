@@ -8,6 +8,7 @@ use App\Support\CourseMutationRejected;
 use App\Support\NativeMutationBoundary;
 use App\Support\PublicAsset;
 use App\Support\SharedHostingConnectionProfile;
+use Illuminate\Container\Container;
 use InvalidArgumentException;
 use PDO;
 use PDOException;
@@ -19,6 +20,11 @@ final class CourseMutation
     /** @var list<string> */
     private readonly array $brandingKeys;
 
+    private readonly bool $vaultEnabled;
+
+    /** @var array<string, bool> */
+    private array $vaultOwners = [];
+
     public const Scope = 'course/v1';
 
     public const BlogScope = 'blog/v1';
@@ -26,6 +32,8 @@ final class CourseMutation
     public const NoticeScope = 'notice/v1';
 
     public const BrandingScope = 'branding/v1';
+
+    public const VaultScope = 'media-vault/v1';
 
     private const NoticeFields = ['title', 'subtitle', 'image', 'badge', 'link', 'button_text', 'status', 'is_urgent', 'display_type', 'starts_at', 'expires_at', 'display_version', 'trigger_mode', 'delay_seconds', 'scroll_threshold', 'dismissal_hours', 'excluded_paths', 'meta_title', 'meta_description', 'meta_keywords', 'aeo_summary', 'schema_markup'];
 
@@ -61,6 +69,8 @@ final class CourseMutation
         class_exists(PublicAsset::class);
         class_exists(BrandingFieldCatalogue::class);
         $this->brandingKeys = BrandingFieldCatalogue::keys();
+        $this->vaultEnabled = Container::getInstance()->bound('config')
+            && config('goldeneye.phase_iv_media_vault') === true;
     }
 
     public function profileIdentity(): string
@@ -83,7 +93,7 @@ final class CourseMutation
                 return null;
             }
 
-            return self::decodeResult($row['result']);
+            return self::decodeResult($row['result'], $blog === 'vault');
         } finally {
             $connection = null;
             NativeMutationBoundary::leave($state);
@@ -101,11 +111,11 @@ final class CourseMutation
         try {
             $connection = $this->profile->open();
             $row = self::row($connection, 'SELECT actor,action,payload_hash,result,completed_at FROM cms_mutations WHERE scope=? AND id=?', [self::scope($blog), $receipt]);
-            if ($row === null || $row['actor'] !== $actor || $row['action'] !== ($blog === 'branding' ? 'branding.save' : ($blog === 'notice' ? 'notice.save' : ($blog === 'testimonial' ? 'testimonial.save' : ($blog === 'teacher' ? 'teacher.save' : ($blog === 'category' ? 'category.save' : ($blog ? 'blog.save' : 'course.save')))))) || $row['completed_at'] === null || $row['result'] === null) {
+            if ($row === null || $row['actor'] !== $actor || ($blog === 'vault' ? ! in_array($row['action'], ['vault.publish', 'vault.replace'], true) : $row['action'] !== ($blog === 'branding' ? 'branding.save' : ($blog === 'notice' ? 'notice.save' : ($blog === 'testimonial' ? 'testimonial.save' : ($blog === 'teacher' ? 'teacher.save' : ($blog === 'category' ? 'category.save' : ($blog ? 'blog.save' : 'course.save'))))))) || $row['completed_at'] === null || $row['result'] === null) {
                 return null;
             }
 
-            return self::decodeResult($row['result']);
+            return self::decodeResult($row['result'], $blog === 'vault');
         } finally {
             $connection = null;
             NativeMutationBoundary::leave($state);
@@ -252,6 +262,66 @@ final class CourseMutation
         return $this->mutate('branding.save', $receipt, $actor, null, $changes, null, null, $caller);
     }
 
+    /**
+     * The Vault owns library admission and the existing finite global primary-image plan.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public function vault(string $receipt, string $actor, string $operation, array $input, ?CourseCallerContext $caller = null): array
+    {
+        if (! $this->vaultEnabled || ! in_array($operation, ['publish', 'replace', 'remove', 'purge'], true)) {
+            throw new InvalidArgumentException('Choose an enabled Media Vault operation.');
+        }
+        $allowed = match ($operation) {
+            'publish' => ['asset', 'name'], 'replace' => ['asset', 'name', 'path', 'expected'],
+            'remove' => ['path', 'expected'], 'purge' => ['versions'],
+        };
+        if (array_diff(array_keys($input), $allowed) !== [] || array_diff($allowed, array_keys($input)) !== []) {
+            throw new InvalidArgumentException('Submit a complete finite Media Vault selection.');
+        }
+        if (array_key_exists('asset', $input) && (! is_string($input['asset']) || ! preg_match('/\A[0-9a-f-]{36}\z/', $input['asset']))) {
+            throw new CourseMutationRejected('image', 'Choose an admitted image.');
+        }
+        if (array_key_exists('name', $input) && (! is_string($input['name']) || $input['name'] === '' || mb_strlen($input['name']) > 180 || preg_match('~[\\\\/\x00-\x1f\x7f]~', $input['name']))) {
+            throw new CourseMutationRejected('image', 'Choose a valid image filename.');
+        }
+        $versions = $operation === 'purge' ? $input['versions'] : (array_key_exists('path', $input) ? [$input['path'] => $input['expected']] : []);
+        if (! is_array($versions) || count($versions) > 25) {
+            throw new CourseMutationRejected('media', 'Select at most 25 library images.');
+        }
+        foreach ($versions as $path => $version) {
+            self::assertVaultPath($path);
+            if (! is_string($version) || ! preg_match('/\A[0-9a-f]{64}\z/', $version)) {
+                throw new CourseMutationRejected('media', 'Reload the media library before changing this image.');
+            }
+        }
+        if ($operation === 'purge') {
+            ksort($versions);
+            $input['versions'] = $versions;
+        }
+        foreach (['course' => 'courses', 'blog' => 'blog', 'category' => 'categories', 'teacher' => 'teachers', 'testimonial' => 'testimonials', 'notice' => 'notices', 'branding' => 'branding'] as $owner => $flag) {
+            $this->vaultOwners[$owner] = config('goldeneye.phase_iv_'.$flag) === true;
+        }
+
+        return $this->mutate('vault.'.$operation, $receipt, $actor, null, $input, null, null, $caller);
+    }
+
+    public function vaultVersion(string $path): string
+    {
+        self::assertVaultPath($path);
+        $connection = null;
+        $state = NativeMutationBoundary::enter();
+        try {
+            $connection = $this->profile->open();
+
+            return $this->vaultState($connection, $path, false)['version'];
+        } finally {
+            $connection = null;
+            NativeMutationBoundary::leave($state);
+        }
+    }
+
     /** @return array<string, mixed> */
     public function deleteNotice(string $receipt, string $actor, int $noticeId, ?CourseCallerContext $caller = null): array
     {
@@ -370,10 +440,11 @@ final class CourseMutation
         $testimonial = in_array($action, ['testimonial.save', 'testimonial.delete', 'testimonial.toggle', 'testimonial.featured'], true);
         $notice = in_array($action, ['notice.save', 'notice.delete', 'notice.toggle'], true);
         $branding = $action === 'branding.save';
-        $scope = $branding ? self::BrandingScope : ($notice ? self::NoticeScope : ($testimonial ? self::TestimonialScope : ($teacher ? self::TeacherScope : ($category ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope)))));
-        $receiptAction = ($blog || $category || $teacher || $testimonial || $notice || $branding) ? $action : 'course.'.$action;
+        $vault = in_array($action, ['vault.publish', 'vault.replace', 'vault.remove', 'vault.purge'], true);
+        $scope = $vault ? self::VaultScope : ($branding ? self::BrandingScope : ($notice ? self::NoticeScope : ($testimonial ? self::TestimonialScope : ($teacher ? self::TeacherScope : ($category ? self::CategoryScope : ($blog ? self::BlogScope : self::Scope))))));
+        $receiptAction = ($vault || $blog || $category || $teacher || $testimonial || $notice || $branding) ? $action : 'course.'.$action;
         foreach ($attributes as $field => $value) {
-            if ($branding) {
+            if ($branding || $vault) {
                 continue;
             }
             if (! in_array($field, $notice ? [...self::NoticeFields, '_expected_revision', '_reset_dismissal'] : ($testimonial ? [...self::TestimonialFields, '_expected_revision'] : ($teacher ? [...self::TeacherFields, '_expected_revision'] : ($category ? self::CategoryFields : ($blog ? [...self::BlogFields, '_slug_input', '_publish_now'] : ($inverseFaq ? self::FaqFields : self::FIELDS))))), true) || (! is_scalar($value) && $value !== null) || is_float($value)) {
@@ -415,6 +486,9 @@ final class CourseMutation
         $state = NativeMutationBoundary::enter();
         try {
             $connection = $caller === null ? $this->profile->open() : $caller->borrow($this->profile->identity());
+            if ($vault) {
+                $this->assertVaultEngines($connection);
+            }
             if ($caller === null) {
                 $connection->beginTransaction();
                 $began = true;
@@ -437,10 +511,10 @@ final class CourseMutation
                 if ($existing['actor'] !== $actor || $existing['action'] !== $receiptAction || $existing['payload_hash'] !== $hash || $existing['completed_at'] === null || $existing['result'] === null) {
                     throw new CourseMutationRejected('mutation_id', 'This form has already been used for a different save. Reload the form before saving again.');
                 }
-                $result = self::decodeResult($existing['result']);
+                $result = self::decodeResult($existing['result'], $vault);
             }
             if (! isset($result)) {
-                $result = $branding
+                $result = $vault ? $this->writeVault($connection, substr($action, 6), $attributes, $documentId, $incarnation, $now) : ($branding
                     ? $this->writeBranding($connection, $attributes, $now)
                     : ($notice
                     ? $this->writeNotice($connection, $action, $courseId, $attributes, $photoAssetId, $documentId, $incarnation, $now)
@@ -456,7 +530,19 @@ final class CourseMutation
                     ? $this->writeBlog($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now)
                     : ($inverseFaq
                     ? $this->writeFaq($connection, $action, $courseId, $attributes, $faqIds ?? [], $now)
-                    : $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now))))))));
+                    : $this->writeCourse($connection, $action, $courseId, $attributes, $faqIds, $photoAssetId, $documentId, $incarnation, $now)))))))));
+                if ($this->vaultEnabled && ! $vault) {
+                    if ($photoAssetId !== null) {
+                        $this->assertVaultSelection($connection, $photoAssetId);
+                    }
+                    if ($branding) {
+                        foreach ($attributes as $change) {
+                            if (isset($change['asset'])) {
+                                $this->assertVaultSelection($connection, $change['asset']);
+                            }
+                        }
+                    }
+                }
                 self::statement($connection, 'UPDATE cms_mutations SET result=?,completed_at=?,cache_pending=1 WHERE scope=? AND id=?', [json_encode($result, JSON_THROW_ON_ERROR), $now, $scope, $receipt]);
             }
             if ($caller === null) {
@@ -496,6 +582,217 @@ final class CourseMutation
             $observer = null;
             $connection = null;
             NativeMutationBoundary::leave($state);
+        }
+    }
+
+    private static function assertVaultPath(mixed $path): void
+    {
+        if (! is_string($path) || strlen($path) > 512 || str_contains($path, '..') || preg_match('~[\\\\\x00-\x1f\x7f?#%:]~', $path)
+            || (! str_starts_with($path, 'site/img/') && ! preg_match('~\Acms-managed/[0-9a-f-]{36}\.(jpg|png|gif|webp)\z~', $path))) {
+            throw new CourseMutationRejected('media', 'Choose an existing Media Vault image.');
+        }
+    }
+
+    private function assertVaultEngines(PDO $connection): void
+    {
+        if ($this->profile->driver !== 'mysql') {
+            return;
+        }
+        $tables = ['cms_mutations', 'cms_media_assets', 'cms_asset_admissions', 'cms_content_documents', 'cms_document_admissions', 'cms_media_references', 'cms_document_holds', 'courses', 'blog_posts', 'course_categories', 'teachers', 'testimonials', 'notices', 'site_settings', 'slug_redirects', 'join_now_queries', 'blog_course', 'course_faq', 'f_a_q_s'];
+        $rows = self::rows($connection, 'SELECT TABLE_NAME,ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('.implode(',', array_fill(0, count($tables), '?')).')', $tables);
+        if (count($rows) !== count($tables)) {
+            throw new RuntimeException('Media Vault requires the complete admitted CMS schema.');
+        }
+        foreach ($rows as $row) {
+            if (strtoupper($row['ENGINE'] ?? '') !== 'INNODB') {
+                throw new RuntimeException('Media Vault requires InnoDB for '.$row['TABLE_NAME'].'.');
+            }
+        }
+    }
+
+    private static function vaultGateId(string $path): string
+    {
+        $hash = hash('sha256', 'vault-path:'.$path);
+
+        return substr($hash, 0, 8).'-'.substr($hash, 8, 4).'-4'.substr($hash, 13, 3).'-8'.substr($hash, 17, 3).'-'.substr($hash, 20, 12);
+    }
+
+    private function vaultGate(PDO $connection, string $path, string $now): void
+    {
+        try {
+            self::statement($connection, 'INSERT INTO cms_mutations (scope,id,actor,action,payload_hash,result,cache_pending,completed_at) VALUES (?,?,?,?,?,?,0,?)', ['vault-gate/v1', self::vaultGateId($path), 'system', 'vault.gate', hash('sha256', $path), '{"generation":0}', $now]);
+        } catch (PDOException $error) {
+            if ($error->getCode() !== '23000' || ! in_array((int) ($error->errorInfo[1] ?? 0), [19, 1062], true)) {
+                throw $error;
+            }
+        }
+        $row = self::row($connection, 'SELECT * FROM cms_mutations WHERE scope=? AND id=?'.($this->profile->driver === 'mysql' ? ' FOR UPDATE' : ''), ['vault-gate/v1', self::vaultGateId($path)]);
+        $result = json_decode($row['result'] ?? '', true);
+        if ($row === null || $row['actor'] !== 'system' || $row['action'] !== 'vault.gate' || $row['payload_hash'] !== hash('sha256', $path) || $row['completed_at'] === null || (int) $row['cache_pending'] !== 0 || ! is_int($result['generation'] ?? null)) {
+            throw new RuntimeException('The Media Vault selection gate is inconsistent.');
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function vaultState(PDO $connection, string $path, bool $lock): array
+    {
+        $suffix = $lock && $this->profile->driver === 'mysql' ? ' FOR UPDATE' : '';
+        $gate = self::row($connection, 'SELECT result FROM cms_mutations WHERE scope=? AND id=?', ['vault-gate/v1', self::vaultGateId($path)]);
+        $generation = json_decode($gate['result'] ?? '{"generation":0}', true, flags: JSON_THROW_ON_ERROR)['generation'];
+        $asset = str_starts_with($path, 'cms-managed/') ? self::row($connection, 'SELECT * FROM cms_media_assets WHERE object_key=?'.$suffix, [substr($path, 12)]) : null;
+        $pin = $asset === null ? null : self::row($connection, "SELECT d.*,h.id AS pin_id FROM cms_content_documents d JOIN cms_document_admissions a ON a.document_id=d.id JOIN cms_document_holds h ON h.document_id=d.id WHERE d.owner_type='vault' AND d.owner_key=? AND d.state='Ready' AND h.kind='VaultPin' AND h.audience='library' AND h.expires_at IS NULL", [$asset['id']]);
+        $targets = [];
+        foreach (['course' => ['courses', 'photo'], 'blog' => ['blog_posts', 'image'], 'category' => ['course_categories', 'image'], 'teacher' => ['teachers', 'photo'], 'testimonial' => ['testimonials', 'photo'], 'notice' => ['notices', 'image'], 'branding' => ['site_settings', 'value']] as $owner => [$table,$column]) {
+            $targets[$owner] = self::rows($connection, 'SELECT * FROM '.$table.' WHERE '.$column.'=? ORDER BY id'.$suffix, [$path]);
+        }
+
+        return ['asset' => $asset, 'pin' => $pin, 'targets' => $targets, 'generation' => $generation, 'version' => hash('sha256', json_encode([$path, $generation, $asset, $pin, $targets], JSON_THROW_ON_ERROR))];
+    }
+
+    private function assertVaultSelection(PDO $connection, string $asset): void
+    {
+        $origin = self::row($connection, "SELECT id FROM cms_content_documents WHERE owner_type='vault' AND owner_key=?", [$asset]);
+        if ($origin !== null && self::row($connection, "SELECT h.id FROM cms_document_holds h JOIN cms_document_admissions a ON a.document_id=h.document_id JOIN cms_content_documents d ON d.id=a.document_id WHERE d.owner_type='vault' AND d.owner_key=? AND d.state='Ready' AND h.kind='VaultPin' AND h.audience='library' AND h.expires_at IS NULL", [$asset]) === null) {
+            throw new CourseMutationRejected('media', 'This image was removed from the media library. Reload and choose an available image.');
+        }
+    }
+
+    /** @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function writeVault(PDO $connection, string $operation, array $input, string $documentId, string $incarnation, string $now): array
+    {
+        if ($operation === 'publish') {
+            return $this->publishVault($connection, $input, $documentId, $incarnation);
+        }
+        if ($operation === 'purge') {
+            $removed = 0;
+            $protected = 0;
+            foreach ($input['versions'] as $path => $version) {
+                $change = $this->removeVault($connection, $path, $version, $now, true);
+                $removed += $change['removed'];
+                $protected += $change['protected'];
+            }
+
+            return ['owner' => 'vault', 'id' => $documentId, 'document_id' => null, 'state' => 'Provisional', 'removed' => $removed, 'protected' => $protected, 'affected' => 0];
+        }
+        if ($operation === 'remove') {
+            return $this->removeVault($connection, $input['path'], $input['expected'], $now, false);
+        }
+        $path = $input['path'];
+        $this->vaultGate($connection, $path, $now);
+        $current = $this->vaultState($connection, $path, true);
+        if ($current['version'] !== $input['expected']) {
+            throw new CourseMutationRejected('media', 'This image or its references changed. Reload the media library before replacing it.');
+        }
+        if ($current['asset'] !== null && $current['pin'] === null) {
+            throw new CourseMutationRejected('media', 'This image is no longer available for replacement.');
+        }
+        foreach ($current['targets'] as $owner => $rows) {
+            if ($rows !== [] && ! ($this->vaultOwners[$owner] ?? false)) {
+                throw new CourseMutationRejected('media', 'This image is used by a website section that is currently read-only.');
+            }
+            if ($owner === 'branding') {
+                foreach ($rows as $row) {
+                    if (! in_array($row['key'], $this->brandingKeys, true) || ! in_array($row['key'], BrandingFieldCatalogue::IMAGE_KEYS, true)) {
+                        throw new CourseMutationRejected('media', 'This image has a setting reference that cannot be replaced here.');
+                    }
+                }
+            }
+        }
+        $affected = 0;
+        foreach ($current['targets'] as $owner => $rows) {
+            foreach ($rows as $row) {
+                $id = (int) $row['id'];
+                $doc = self::uuid();
+                $ownerIncarnation = self::uuid();
+                match ($owner) {
+                    'course' => $this->writeCourse($connection, 'save', $id, [], null, $input['asset'], $doc, $ownerIncarnation, $now),
+                    'blog' => $this->writeBlog($connection, 'blog.save', $id, [], null, $input['asset'], $doc, $ownerIncarnation, $now),
+                    'category' => $this->writeCategory($connection, 'category.save', $id, [], $input['asset'], $doc, $ownerIncarnation, $now),
+                    'teacher' => $this->writeTeacher($connection, 'teacher.save', $id, [], $input['asset'], $doc, $ownerIncarnation, $now),
+                    'testimonial' => $this->writeTestimonial($connection, 'testimonial.save', $id, [], $input['asset'], $doc, $ownerIncarnation, $now),
+                    'notice' => $this->writeNotice($connection, 'notice.save', $id, [], $input['asset'], $doc, $ownerIncarnation, $now),
+                    'branding' => $this->writeBranding($connection, [$row['key'] => ['value' => '', 'expected' => BrandingFieldCatalogue::version($row), 'asset' => $input['asset']]], $now),
+                };
+                $affected++;
+            }
+        }
+        $result = $this->publishVault($connection, $input, $documentId, $incarnation);
+        if ($current['pin'] !== null) {
+            self::statement($connection, 'DELETE FROM cms_document_holds WHERE id=?', [$current['pin']['pin_id']]);
+        }
+        self::statement($connection, 'UPDATE cms_mutations SET result=? WHERE scope=? AND id=?', [json_encode(['generation' => $current['generation'] + 1], JSON_THROW_ON_ERROR), 'vault-gate/v1', self::vaultGateId($path)]);
+        $result['affected'] = $affected;
+
+        return $result;
+    }
+
+    /** @return array<string,mixed> */
+    private function removeVault(PDO $connection, string $path, string $version, string $now, bool $unusedOnly): array
+    {
+        if (! str_starts_with($path, 'cms-managed/')) {
+            throw new CourseMutationRejected('media', 'Legacy public files are retained; remove their website references separately.');
+        }
+        $this->vaultGate($connection, $path, $now);
+        $current = $this->vaultState($connection, $path, true);
+        if ($current['version'] !== $version) {
+            throw new CourseMutationRejected('media', 'This image changed. Reload the media library before removing it.');
+        }
+        $asset = $current['asset'];
+        $pin = $current['pin'];
+        $protected = false;
+        if ($unusedOnly && $pin !== null) {
+            $protected = self::row($connection, 'SELECT document_id FROM cms_media_references WHERE asset_id=? AND document_id<>?', [$asset['id'], $pin['id']]) !== null;
+            foreach ($current['targets'] as $rows) {
+                if ($rows !== []) {
+                    $protected = true;
+                }
+            }
+        }
+        if ($pin !== null && ! $protected) {
+            self::statement($connection, 'DELETE FROM cms_document_holds WHERE id=?', [$pin['pin_id']]);
+            self::statement($connection, 'UPDATE cms_mutations SET result=? WHERE scope=? AND id=?', [json_encode(['generation' => $current['generation'] + 1], JSON_THROW_ON_ERROR), 'vault-gate/v1', self::vaultGateId($path)]);
+        }
+
+        return ['owner' => 'vault', 'id' => $asset['id'] ?? self::vaultGateId($path), 'document_id' => null, 'path' => $path, 'state' => 'Provisional', 'removed' => (int) ($pin !== null && ! $protected), 'protected' => (int) $protected, 'affected' => 0];
+    }
+
+    /** @param array<string,mixed> $input
+     * @return array<string,mixed>
+     */
+    private function publishVault(PDO $connection, array $input, string $documentId, string $incarnation): array
+    {
+        $asset = self::row($connection, 'SELECT a.* FROM cms_media_assets a JOIN cms_asset_admissions x ON x.asset_id=a.id WHERE a.id=? AND a.state=?'.($this->profile->driver === 'mysql' ? ' FOR UPDATE' : ''), [$input['asset'], 'Ready']);
+        if ($asset === null || ! preg_match('/\A[0-9a-f-]{36}\.(jpg|png|gif|webp)\z/', $asset['object_key']) || ! is_string($asset['sha256']) || ! preg_match('/\A[0-9a-f]{64}\z/', $asset['sha256']) || (int) $asset['byte_size'] <= 0) {
+            throw new CourseMutationRejected('image', 'The uploaded image is no longer admitted.');
+        }
+        if (self::row($connection, "SELECT id FROM cms_content_documents WHERE owner_type='vault' AND owner_key=?", [$asset['id']]) !== null) {
+            throw new CourseMutationRejected('image', 'This upload has already been registered. Reload before choosing another image.');
+        }
+        $payload = json_encode(['asset' => $asset['id'], 'name' => $input['name'], 'key' => $asset['object_key'], 'sha256' => $asset['sha256'], 'bytes' => (int) $asset['byte_size'], 'mime' => $asset['mime_type']], JSON_THROW_ON_ERROR);
+        $manifest = [['asset' => $asset['id'], 'slot' => 'image']];
+        self::insert($connection, 'cms_content_documents', ['id' => $documentId, 'state' => 'Ready', 'owner_type' => 'vault', 'owner_key' => $asset['id'], 'owner_incarnation' => $incarnation, 'revision' => 1, 'coverage_version' => 1, 'payload' => $payload, 'payload_hash' => hash('sha256', $payload), 'manifest_hash' => hash('sha256', json_encode($manifest, JSON_THROW_ON_ERROR))]);
+        self::statement($connection, 'INSERT INTO cms_document_admissions (document_id) VALUES (?)', [$documentId]);
+        self::statement($connection, 'INSERT INTO cms_media_references (document_id,asset_id,slot) VALUES (?,?,?)', [$documentId, $asset['id'], 'image']);
+        self::statement($connection, 'INSERT INTO cms_document_holds (id,document_id,kind,audience,expires_at) VALUES (?,?,?,?,NULL)', [self::uuid(), $documentId, 'VaultPin', 'library']);
+
+        return ['owner' => 'vault', 'id' => $asset['id'], 'document_id' => $documentId, 'path' => 'cms-managed/'.$asset['object_key'], 'state' => 'Provisional', 'removed' => 0, 'protected' => 0, 'affected' => 0];
+    }
+
+    /** @param list<string|int|null> $values
+     * @return list<array<string,mixed>>
+     */
+    private static function rows(PDO $connection, string $sql, array $values): array
+    {
+        $statement = null;
+        try {
+            $statement = $connection->prepare($sql);
+            $statement->execute($values);
+
+            return $statement->fetchAll(PDO::FETCH_ASSOC);
+        } finally {
+            $statement = null;
         }
     }
 
@@ -1387,7 +1684,7 @@ final class CourseMutation
     private static function scope(bool|string $owner): string
     {
         return match ($owner) {
-            'branding' => self::BrandingScope, 'notice' => self::NoticeScope, 'testimonial' => self::TestimonialScope, 'teacher' => self::TeacherScope, 'category' => self::CategoryScope, true => self::BlogScope, default => self::Scope,
+            'vault' => self::VaultScope, 'branding' => self::BrandingScope, 'notice' => self::NoticeScope, 'testimonial' => self::TestimonialScope, 'teacher' => self::TeacherScope, 'category' => self::CategoryScope, true => self::BlogScope, default => self::Scope,
         };
     }
 
@@ -1402,9 +1699,16 @@ final class CourseMutation
     }
 
     /** @return array<string, mixed> */
-    private static function decodeResult(string $json): array
+    private static function decodeResult(string $json, bool $vault = false): array
     {
         $result = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        if ($vault) {
+            if (! is_array($result) || ($result['owner'] ?? null) !== 'vault' || ! is_string($result['id'] ?? null) || ! preg_match('/\A[0-9a-f-]{36}\z/', $result['id']) || ! array_key_exists('document_id', $result) || ! is_string($result['state'] ?? null) || ! is_int($result['removed'] ?? null) || ! is_int($result['protected'] ?? null) || ! is_int($result['affected'] ?? null)) {
+                throw new RuntimeException('The completed Media Vault receipt is malformed.');
+            }
+
+            return $result;
+        }
         if (! is_array($result) || ! is_int($result['id'] ?? null) || $result['id'] < 1
             || ! array_key_exists('document_id', $result) || ! is_string($result['state'] ?? null)) {
             throw new RuntimeException('The completed Course receipt is malformed.');

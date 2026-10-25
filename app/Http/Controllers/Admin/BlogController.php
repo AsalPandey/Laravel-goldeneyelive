@@ -250,6 +250,7 @@ class BlogController extends Controller
             throw ValidationException::withMessages(['image' => $exception->getMessage()]);
         }
         $legacyPath = $validated['image_path'] ?? null;
+        $asset ??= $this->managedLibrarySelection($legacyPath, 'image_path');
         $remove = $request->boolean('remove_image');
         unset($validated['mutation_id'], $validated['mutation_scope'], $validated['courses'], $validated['courses_present'], $validated['image'], $validated['image_path'], $validated['remove_image']);
         if ($asset === null && $remove) {

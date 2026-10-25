@@ -199,6 +199,14 @@ final class CourseCallerContext
         return $this->applyCourse($mutation, true, $receipt, $actor, $testimonialId, [], null, null, 'testimonial');
     }
 
+    /** @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function vault(CourseMutation $mutation, string $receipt, string $actor, string $operation, array $input): array
+    {
+        return $this->applyCourse($mutation, false, $receipt, $actor, null, [...$input, '_vault_operation' => $operation], null, null, 'vault');
+    }
+
     /**
      * Caller-owned savepoint disposition surrounds the child; it never completes the caller root.
      *
@@ -223,7 +231,9 @@ final class CourseCallerContext
         }
         $this->childActive = true;
         try {
-            $result = $blog === 'branding'
+            $result = $blog === 'vault'
+                ? $mutation->vault($receipt, $actor, $attributes['_vault_operation'], array_diff_key($attributes, ['_vault_operation' => true]), $this)
+                : ($blog === 'branding'
                 ? $mutation->saveBranding($receipt, $actor, $attributes, $this)
                 : ($blog === 'notice'
                 ? ($delete ? $mutation->deleteNotice($receipt, $actor, $courseId, $this) : $mutation->saveNotice($receipt, $actor, $courseId, $attributes, $photoAssetId, $this))
@@ -237,7 +247,7 @@ final class CourseCallerContext
                 ? ($delete ? $mutation->deleteBlog($receipt, $actor, $courseId, $this) : $mutation->saveBlog($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this))
                 : ($delete
                 ? $mutation->delete($receipt, $actor, $courseId, $this)
-                : $mutation->save($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this)))))));
+                : $mutation->save($receipt, $actor, $courseId, $attributes, $faqIds, $photoAssetId, $this))))))));
         } catch (Throwable $primary) {
             $state = NativeMutationBoundary::enter();
             try {
