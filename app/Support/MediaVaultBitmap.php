@@ -13,17 +13,31 @@ final class MediaVaultBitmap
     /** Complete containers and every frame must decode before any Vault reservation. */
     public static function accepts(string $path, string $mime): bool
     {
-        if (! function_exists('imagecreatefromstring') || ! is_file($path) || filesize($path) > 10485760) {
+        if (! function_exists('imagecreatefromstring') || ! in_array($mime, ['image/png', 'image/gif', 'image/webp', 'image/jpeg'], true) || ! is_file($path)) {
             return false;
         }
-        $bytes = file_get_contents($path, length: 10485761);
-        $dimensions = @getimagesizefromstring($bytes);
+        $size = filesize($path);
+        if ($size === false || $size < 1 || $size > 10485760) {
+            return false;
+        }
+        $limit = self::memoryLimit();
+        if ($limit === null || ! self::available($size * 5 + 16777216, $limit)) {
+            return false;
+        }
+        $dimensions = @getimagesize($path);
         if ($dimensions === false || ($dimensions['mime'] ?? null) !== $mime || ! self::bounded($dimensions[0], $dimensions[1])) {
             return false;
         }
-        $limit = ini_parse_quantity(ini_get('memory_limit'));
-        $cost = $dimensions[0] * $dimensions[1] * 16 + strlen($bytes) * 4 + 16777216;
-        if ($cost > 402653184 || ($limit > 0 && memory_get_usage(true) + $cost > $limit)) {
+        $cost = $dimensions[0] * $dimensions[1] * 16 + $size * 4 + 16777216;
+        if (! self::available($cost + $size, $limit)) {
+            return false;
+        }
+        $bytes = @file_get_contents($path, length: $size + 1);
+        if ($bytes === false || strlen($bytes) !== $size) {
+            return false;
+        }
+        $actual = @getimagesizefromstring($bytes);
+        if ($actual === false || $actual[0] !== $dimensions[0] || $actual[1] !== $dimensions[1] || ($actual['mime'] ?? null) !== $mime || ! self::available($cost, $limit)) {
             return false;
         }
 
@@ -34,6 +48,47 @@ final class MediaVaultBitmap
             'image/jpeg' => function_exists('imagecreatefromjpeg') && self::jpeg($bytes, $path),
             default => false,
         };
+    }
+
+    /** Only -1 is unlimited; malformed or overflowing quantities cannot establish a budget. */
+    private static function memoryLimit(): ?int
+    {
+        $setting = trim((string) ini_get('memory_limit'));
+        if ($setting === '-1') {
+            return -1;
+        }
+        if (! preg_match('/^\+?(0x[0-9a-f]+|0b[01]+|0o[0-7]+|0[0-7]*|[1-9][0-9]*)\s*([kmg])?$/iD', $setting, $parts)) {
+            return null;
+        }
+        $digits = strtolower($parts[1]);
+        $base = match (substr($digits, 0, 2)) {
+            '0x' => 16, '0b' => 2, '0o' => 8,
+            default => $digits[0] === '0' ? 8 : 10,
+        };
+        if (in_array(substr($digits, 0, 2), ['0x', '0b', '0o'], true)) {
+            $digits = substr($digits, 2);
+        }
+        $multiplier = match (strtolower($parts[2] ?? '')) {
+            'k' => 1024, 'm' => 1048576, 'g' => 1073741824, default => 1,
+        };
+        $maximum = intdiv(PHP_INT_MAX, $multiplier);
+        $value = 0;
+        for ($position = 0; $position < strlen($digits); $position++) {
+            $digit = (int) hexdec($digits[$position]);
+            if ($digit > $maximum || $value > intdiv($maximum - $digit, $base)) {
+                return null;
+            }
+            $value = $value * $base + $digit;
+        }
+
+        return $value > 0 ? $value * $multiplier : null;
+    }
+
+    private static function available(int $cost, int $limit): bool
+    {
+        $usage = memory_get_usage(true);
+
+        return $cost <= 402653184 && $usage >= 0 && ($limit === -1 || ($usage <= $limit && $cost <= $limit - $usage));
     }
 
     private static function bounded(int $width, int $height): bool
