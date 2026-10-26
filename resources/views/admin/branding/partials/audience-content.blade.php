@@ -48,8 +48,8 @@
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                    <label class="premium-label">Hero image upload</label>
-                    <input type="file" name="{{ $prefix }}_image" accept="image/*" class="premium-input h-auto py-3">
+                    <label class="premium-label" for="{{ $prefix }}_image_upload">Hero image upload</label>
+                    <input id="{{ $prefix }}_image_upload" type="file" name="{{ $prefix }}_image" accept="image/*" class="premium-input h-auto py-3">
                 </div>
                 <div>
                     <label class="premium-label" for="input_{{ $prefix }}_image">Hero image media path</label>

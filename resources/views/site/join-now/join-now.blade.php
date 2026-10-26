@@ -5,15 +5,15 @@
 @section('canonical_url', \App\Support\CanonicalUrl::route('join-now'))
 @section('content')
     @php
-        $sourcePage = request('source_page', url()->previous() ?: url()->current());
-        $sourceSection = request('source_section', 'join-now-page');
-        $inquiryIntent = request('inquiry_intent', 'course_guidance');
-        $audienceType = request('audience_type', '');
-        $selectedCourseContext = request('selected_course', $selectedCourse ?? 'undecided');
-        $selectedCourseValue = old('course', $selectedCourseContext);
+        $sourcePage = \App\Support\PublicTrackingContext::input('source_page', url()->previous() ?: url()->current());
+        $sourceSection = \App\Support\PublicTrackingContext::input('source_section', 'join-now-page');
+        $inquiryIntent = \App\Support\PublicTrackingContext::input('inquiry_intent', 'course_guidance');
+        $audienceType = \App\Support\PublicTrackingContext::input('audience_type');
+        $selectedCourseContext = \App\Support\PublicTrackingContext::input('selected_course', $selectedCourse ?? 'undecided');
+        $selectedCourseValue = \App\Support\PublicTrackingContext::old('course', $selectedCourseContext);
         $selectedCourseName = $courses->firstWhere('slug', $selectedCourseValue)?->name;
         $helpTopics = $helpTopics ?? \App\Http\Requests\Site\JoinNowRequest::helpTopics();
-        $selectedHelpTopic = old('help_topic', match (true) {
+        $selectedHelpTopic = \App\Support\PublicTrackingContext::old('help_topic', match (true) {
             str_contains(strtolower($sourceSection), 'parent') => 'Parent inquiry',
             str_contains(strtolower($sourceSection), 'study') => 'IELTS / PTE',
             str_contains(strtolower($sourceSection), 'job'), str_contains(strtolower($sourceSection), 'computer') => 'Computer skills',
@@ -52,14 +52,14 @@
                     <div class="premium-card p-4 p-lg-5 shadow-lg form-conversational course-help-card">
                         <form action="{{ route('join-now-submit') }}" method="POST" id="joinNow" novalidate data-analytics-form="course-help" data-source-page="{{ $sourcePage }}" data-source-section="{{ $sourceSection }}" data-selected-course="{{ $selectedCourseContext }}" data-audience-type="{{ $audienceType }}" data-inquiry-intent="{{ $inquiryIntent }}">
                             @csrf
-                            <input type="hidden" name="lead_source" value="{{ old('lead_source', $sourceSection) }}">
-                            <input type="hidden" name="landing_page" value="{{ old('landing_page', $sourcePage) }}">
-                            <input type="hidden" name="cta_id" value="{{ old('cta_id', $inquiryIntent) }}">
-                            <input type="hidden" name="selected_course" value="{{ old('selected_course', $selectedCourseContext) }}">
-                            <input type="hidden" name="source_page" value="{{ old('source_page', $sourcePage) }}">
-                            <input type="hidden" name="source_section" value="{{ old('source_section', $sourceSection) }}">
-                            <input type="hidden" name="audience_type" value="{{ old('audience_type', $audienceType) }}">
-                            <input type="hidden" name="inquiry_intent" value="{{ old('inquiry_intent', $inquiryIntent) }}">
+                            <input type="hidden" name="lead_source" value="{{ \App\Support\PublicTrackingContext::old('lead_source', $sourceSection) }}">
+                            <input type="hidden" name="landing_page" value="{{ \App\Support\PublicTrackingContext::old('landing_page', $sourcePage) }}">
+                            <input type="hidden" name="cta_id" value="{{ \App\Support\PublicTrackingContext::old('cta_id', $inquiryIntent) }}">
+                            <input type="hidden" name="selected_course" value="{{ \App\Support\PublicTrackingContext::old('selected_course', $selectedCourseContext) }}">
+                            <input type="hidden" name="source_page" value="{{ \App\Support\PublicTrackingContext::old('source_page', $sourcePage) }}">
+                            <input type="hidden" name="source_section" value="{{ \App\Support\PublicTrackingContext::old('source_section', $sourceSection) }}">
+                            <input type="hidden" name="audience_type" value="{{ \App\Support\PublicTrackingContext::old('audience_type', $audienceType) }}">
+                            <input type="hidden" name="inquiry_intent" value="{{ \App\Support\PublicTrackingContext::old('inquiry_intent', $inquiryIntent) }}">
 
                             <div class="course-help-step mb-4">
                                 <span>Step 1</span>
@@ -77,7 +77,7 @@
                             <div class="row g-4">
                                 <div class="col-12">
                                     <div class="form-floating">
-                                        <input type="text" class="form-control border-0 bg-light @error('full_name') is-invalid @enderror @error('firstName') is-invalid @enderror" id="full_name" name="full_name" placeholder="Your Name" value="{{ old('full_name', trim(old('firstName').' '.old('lastName'))) }}" autocomplete="name" required aria-invalid="{{ $errors->hasAny(['full_name', 'firstName']) ? 'true' : 'false' }}" @if($errors->hasAny(['full_name', 'firstName'])) aria-describedby="fullNameError" @endif>
+                                        <input type="text" class="form-control border-0 bg-light @error('full_name') is-invalid @enderror @error('firstName') is-invalid @enderror" id="full_name" name="full_name" placeholder="Your Name" value="{{ \App\Support\PublicTrackingContext::old('full_name', trim(\App\Support\PublicTrackingContext::old('firstName').' '.\App\Support\PublicTrackingContext::old('lastName'))) }}" autocomplete="name" required aria-invalid="{{ $errors->hasAny(['full_name', 'firstName']) ? 'true' : 'false' }}" @if($errors->hasAny(['full_name', 'firstName'])) aria-describedby="fullNameError" @endif>
                                         <label for="full_name">Name</label>
                                         @if($errors->hasAny(['full_name', 'firstName']))
                                             <div id="fullNameError" class="text-danger small mt-1">{{ $errors->first('full_name') ?: $errors->first('firstName') }}</div>
@@ -87,7 +87,7 @@
 
                                 <div class="col-md-6">
                                     <div class="form-floating">
-                                        <input type="tel" class="form-control border-0 bg-light @error('phone') is-invalid @enderror" id="phone" name="phone" placeholder="Phone / WhatsApp" value="{{ old('phone') }}" required inputmode="tel" autocomplete="tel" pattern="{{ \App\Support\NepalPhone::BROWSER_PATTERN }}" title="Use a Nepal mobile or landline, such as 98XXXXXXXX, +977 98XXXXXXXX, or 061-572599." aria-describedby="phoneHelp phoneClientError{{ $errors->has('phone') ? ' phoneServerError' : '' }}" aria-invalid="{{ $errors->has('phone') ? 'true' : 'false' }}">
+                                        <input type="tel" class="form-control border-0 bg-light @error('phone') is-invalid @enderror" id="phone" name="phone" placeholder="Phone / WhatsApp" value="{{ \App\Support\PublicTrackingContext::old('phone') }}" required inputmode="tel" autocomplete="tel" pattern="{{ \App\Support\NepalPhone::BROWSER_PATTERN }}" title="Use a Nepal mobile or landline, such as 98XXXXXXXX, +977 98XXXXXXXX, or 061-572599." aria-describedby="phoneHelp phoneClientError{{ $errors->has('phone') ? ' phoneServerError' : '' }}" aria-invalid="{{ $errors->has('phone') ? 'true' : 'false' }}">
                                         <label for="phone">Phone / WhatsApp</label>
                                         <div id="phoneHelp" class="form-text small">Use a Nepal mobile or landline; spaces and hyphens are accepted.</div>
                                         <div id="phoneClientError" class="text-danger small mt-1" aria-live="polite"></div>
@@ -124,7 +124,7 @@
                                         <div class="row g-4">
                                             <div class="col-md-6">
                                                 <div class="form-floating">
-                                                    <input type="email" class="form-control border-0 bg-light" id="email" name="email" placeholder="Email Address" value="{{ old('email') }}" autocomplete="email">
+                                                    <input type="email" class="form-control border-0 bg-light" id="email" name="email" placeholder="Email Address" value="{{ \App\Support\PublicTrackingContext::old('email') }}" autocomplete="email">
                                                     <label for="email">Email</label>
                                                     @error('email') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
                                                 </div>
@@ -132,7 +132,7 @@
 
                                             <div class="col-md-6">
                                                 <div class="form-floating">
-                                                    <input type="text" class="form-control border-0 bg-light" id="current_education_level" name="current_education_level" placeholder="Current education level" value="{{ old('current_education_level') }}">
+                                                    <input type="text" class="form-control border-0 bg-light" id="current_education_level" name="current_education_level" placeholder="Current education level" value="{{ \App\Support\PublicTrackingContext::old('current_education_level') }}">
                                                     <label for="current_education_level">Current education level</label>
                                                     @error('current_education_level') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
                                                 </div>
@@ -178,7 +178,7 @@
 
                                             <div class="col-md-6">
                                                 <div class="form-floating">
-                                                    <input type="text" class="form-control border-0 bg-light" id="address" name="address" placeholder="City/Area" value="{{ old('address') }}">
+                                                    <input type="text" class="form-control border-0 bg-light" id="address" name="address" placeholder="City/Area" value="{{ \App\Support\PublicTrackingContext::old('address') }}">
                                                     <label for="address">City / Area</label>
                                                     @error('address') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
                                                 </div>
@@ -186,7 +186,7 @@
 
                                             <div class="col-12">
                                                 <div class="form-floating">
-                                                    <textarea class="form-control border-0 bg-light" name="goal" id="goal" placeholder="Goal" style="height: 90px">{{ old('goal') }}</textarea>
+                                                    <textarea class="form-control border-0 bg-light" name="goal" id="goal" placeholder="Goal" style="height: 90px">{{ \App\Support\PublicTrackingContext::old('goal') }}</textarea>
                                                     <label for="goal">Goal</label>
                                                     @error('goal') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
                                                 </div>
@@ -194,7 +194,7 @@
 
                                             <div class="col-12">
                                                 <div class="form-floating">
-                                                    <textarea class="form-control border-0 bg-light" name="queries" id="queries" placeholder="Message" style="height: 100px">{{ old('queries') }}</textarea>
+                                                    <textarea class="form-control border-0 bg-light" name="queries" id="queries" placeholder="Message" style="height: 100px">{{ \App\Support\PublicTrackingContext::old('queries') }}</textarea>
                                                     <label for="queries">Message</label>
                                                     @error('queries') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
                                                 </div>

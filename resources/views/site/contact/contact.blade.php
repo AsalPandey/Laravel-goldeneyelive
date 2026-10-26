@@ -136,14 +136,14 @@
                                 <div class="col-md-6">
                                     <div class="contact-field">
                                         <label for="name">Full Name</label>
-                                        <input type="text" class="form-control bg-white border rounded-xl px-4 py-3 @error('name') is-invalid @enderror" name="name" id="name" placeholder="Your full name" value="{{ old('name') }}" required autocomplete="name" aria-invalid="{{ $errors->has('name') ? 'true' : 'false' }}" @error('name') aria-describedby="nameError" @enderror>
+                                        <input type="text" class="form-control bg-white border rounded-xl px-4 py-3 @error('name') is-invalid @enderror" name="name" id="name" placeholder="Your full name" value="{{ \App\Support\PublicTrackingContext::old('name') }}" required autocomplete="name" aria-invalid="{{ $errors->has('name') ? 'true' : 'false' }}" @error('name') aria-describedby="nameError" @enderror>
                                         @error('name') <div id="nameError" class="text-danger small mt-1">{{ $message }}</div> @enderror
                                     </div>
                                 </div>
                                 <div class="col-md-6">
                                     <div class="contact-field">
                                         <label for="phone">Phone Number</label>
-                                        <input type="tel" class="form-control bg-white border rounded-xl px-4 py-3 @error('phone') is-invalid @enderror" name="phone" id="phone" placeholder="98XXXXXXXX" value="{{ old('phone') }}" required inputmode="tel" autocomplete="tel" pattern="{{ \App\Support\NepalPhone::BROWSER_PATTERN }}" title="Use a Nepal mobile or landline, such as 98XXXXXXXX, +977 98XXXXXXXX, or 061-572599." aria-describedby="phoneHelp{{ $errors->has('phone') ? ' phoneError' : '' }}" aria-invalid="{{ $errors->has('phone') ? 'true' : 'false' }}">
+                                        <input type="tel" class="form-control bg-white border rounded-xl px-4 py-3 @error('phone') is-invalid @enderror" name="phone" id="phone" placeholder="98XXXXXXXX" value="{{ \App\Support\PublicTrackingContext::old('phone') }}" required inputmode="tel" autocomplete="tel" pattern="{{ \App\Support\NepalPhone::BROWSER_PATTERN }}" title="Use a Nepal mobile or landline, such as 98XXXXXXXX, +977 98XXXXXXXX, or 061-572599." aria-describedby="phoneHelp{{ $errors->has('phone') ? ' phoneError' : '' }}" aria-invalid="{{ $errors->has('phone') ? 'true' : 'false' }}">
                                         <div id="phoneHelp" class="form-text small">Use a Nepal mobile or landline; spaces and hyphens are accepted.</div>
                                         @error('phone') <div id="phoneError" class="text-danger small mt-1">{{ $message }}</div> @enderror
                                     </div>
@@ -169,14 +169,14 @@
                                 <div class="col-md-6">
                                     <div class="contact-field">
                                         <label for="email">Email Address</label>
-                                        <input type="email" class="form-control bg-white border rounded-xl px-4 py-3 @error('email') is-invalid @enderror" name="email" id="email" placeholder="you@example.com" value="{{ old('email') }}" required autocomplete="email" aria-invalid="{{ $errors->has('email') ? 'true' : 'false' }}" @error('email') aria-describedby="emailError" @enderror>
+                                        <input type="email" class="form-control bg-white border rounded-xl px-4 py-3 @error('email') is-invalid @enderror" name="email" id="email" placeholder="you@example.com" value="{{ \App\Support\PublicTrackingContext::old('email') }}" required autocomplete="email" aria-invalid="{{ $errors->has('email') ? 'true' : 'false' }}" @error('email') aria-describedby="emailError" @enderror>
                                         @error('email') <div id="emailError" class="text-danger small mt-1">{{ $message }}</div> @enderror
                                     </div>
                                 </div>
                                 <div class="col-12">
                                     <div class="contact-field">
                                         <label for="message">What goal or course question can we help with?</label>
-                                        <textarea class="form-control bg-white border rounded-xl px-4 py-3 @error('message') is-invalid @enderror" name="message" id="message" placeholder="Tell us your goal, preferred course, or timing question." style="height: 140px" required aria-invalid="{{ $errors->has('message') ? 'true' : 'false' }}" @error('message') aria-describedby="messageError" @enderror>{{ old('message') }}</textarea>
+                                        <textarea class="form-control bg-white border rounded-xl px-4 py-3 @error('message') is-invalid @enderror" name="message" id="message" placeholder="Tell us your goal, preferred course, or timing question." style="height: 140px" required aria-invalid="{{ $errors->has('message') ? 'true' : 'false' }}" @error('message') aria-describedby="messageError" @enderror>{{ \App\Support\PublicTrackingContext::old('message') }}</textarea>
                                         @error('message') <div id="messageError" class="text-danger small mt-1">{{ $message }}</div> @enderror
                                     </div>
                                 </div>

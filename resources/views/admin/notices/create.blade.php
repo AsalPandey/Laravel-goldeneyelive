@@ -112,8 +112,8 @@
 
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div>
-                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Trigger Mode</label>
-                            <select name="trigger_mode" class="w-full bg-white border-zinc-200 rounded-2xl p-4 text-sm font-bold text-brand-dark focus:border-brand-gold focus:ring-4 focus:ring-brand-gold/10 transition-all">
+                            <label for="cms_trigger_mode" class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Trigger Mode</label>
+                            <select id="cms_trigger_mode" name="trigger_mode" class="w-full bg-white border-zinc-200 rounded-2xl p-4 text-sm font-bold text-brand-dark focus:border-brand-gold focus:ring-4 focus:ring-brand-gold/10 transition-all">
                                 <option value="delay_or_scroll" {{ old('trigger_mode', 'delay_or_scroll') === 'delay_or_scroll' ? 'selected' : '' }}>Delay OR Scroll (Whichever is first)</option>
                                 <option value="delay" {{ old('trigger_mode') === 'delay' ? 'selected' : '' }}>Time Delay Only</option>
                                 <option value="scroll" {{ old('trigger_mode') === 'scroll' ? 'selected' : '' }}>Page Scroll Only</option>
@@ -122,16 +122,16 @@
                         </div>
 
                         <div>
-                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Delay Seconds</label>
-                            <input type="number" name="delay_seconds" min="0" max="60" value="{{ old('delay_seconds', 10) }}"
+                            <label for="cms_delay_seconds" class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Delay Seconds</label>
+                            <input id="cms_delay_seconds" type="number" name="delay_seconds" min="0" max="60" value="{{ old('delay_seconds', 10) }}"
                                    class="w-full bg-white border-zinc-200 rounded-2xl p-4 text-sm font-bold text-brand-dark focus:border-brand-gold focus:ring-4 focus:ring-brand-gold/10 transition-all"
                                    placeholder="10">
                             <p class="text-[10px] text-neutral-400 mt-1">Seconds before popup opens (0–60s).</p>
                         </div>
 
                         <div>
-                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Scroll Threshold (%)</label>
-                            <input type="number" name="scroll_threshold" min="0" max="100" value="{{ old('scroll_threshold', 25) }}"
+                            <label for="cms_scroll_threshold" class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Scroll Threshold (%)</label>
+                            <input id="cms_scroll_threshold" type="number" name="scroll_threshold" min="0" max="100" value="{{ old('scroll_threshold', 25) }}"
                                    class="w-full bg-white border-zinc-200 rounded-2xl p-4 text-sm font-bold text-brand-dark focus:border-brand-gold focus:ring-4 focus:ring-brand-gold/10 transition-all"
                                    placeholder="25">
                             <p class="text-[10px] text-neutral-400 mt-1">Percentage of page scrolled (0–100%).</p>
@@ -140,16 +140,16 @@
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
-                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Dismissal Suppression (Hours)</label>
-                            <input type="number" name="dismissal_hours" min="1" max="720" value="{{ old('dismissal_hours', 12) }}"
+                            <label for="cms_dismissal_hours" class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Dismissal Suppression (Hours)</label>
+                            <input id="cms_dismissal_hours" type="number" name="dismissal_hours" min="1" max="720" value="{{ old('dismissal_hours', 12) }}"
                                    class="w-full bg-white border-zinc-200 rounded-2xl p-4 text-sm font-bold text-brand-dark focus:border-brand-gold focus:ring-4 focus:ring-brand-gold/10 transition-all"
                                    placeholder="12">
                             <p class="text-[10px] text-neutral-400 mt-1">Hours popup stays hidden after visitor closes it (default 12).</p>
                         </div>
 
                         <div>
-                            <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Excluded Paths</label>
-                            <input type="text" name="excluded_paths" value="{{ old('excluded_paths', '/join-now') }}"
+                            <label for="cms_excluded_paths" class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Excluded Paths</label>
+                            <input id="cms_excluded_paths" type="text" name="excluded_paths" value="{{ old('excluded_paths', '/join-now') }}"
                                    class="w-full bg-white border-zinc-200 rounded-2xl p-4 text-sm font-bold text-brand-dark focus:border-brand-gold focus:ring-4 focus:ring-brand-gold/10 transition-all"
                                    placeholder="/join-now, /checkout">
                             <p class="text-[10px] text-neutral-400 mt-1">Comma-separated URLs where this popup is suppressed.</p>
@@ -158,9 +158,10 @@
                 </div>
 
                 <div>
-                    <label class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Popup/Standard Notice Graphic</label>
+                    <span class="block text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2">Popup/Standard Notice Graphic</span>
                     <p class="text-[10px] text-neutral-500 mb-4">Images appear on popup and standard notices. The top announcement bar intentionally does not display an image.</p>
                     <div class="relative group cursor-pointer mb-6">
+                        <label for="imageInput" class="sr-only">Image</label>
                         <input type="file" name="image" id="imageInput" class="hidden" accept="image/*">
                         <div onclick="document.getElementById('imageInput').click()" 
                              class="w-full aspect-[16/9] bg-zinc-50 rounded-3xl border-2 border-dashed border-zinc-200 flex flex-col items-center justify-center gap-3 group-hover:border-brand-gold/40 hover:bg-brand-gold/5 transition-all overflow-hidden relative">
@@ -171,6 +172,7 @@
                     </div>
                     <div class="flex flex-col sm:flex-row items-center gap-4 bg-zinc-50 p-6 rounded-2xl border border-zinc-100">
                         <span class="text-[10px] font-black uppercase text-neutral-400 shrink-0">OR Library Path</span>
+                        <label for="image_path" class="sr-only">Image path</label>
                         <input type="text" name="image_path" id="image_path" value="{{ old('image_path') }}" placeholder="site/img/carousel-1.png" class="w-full bg-white border-zinc-200 rounded-xl p-3 text-xs font-mono text-neutral-600 focus:border-brand-gold focus:ring-0">
                         <button type="button" onclick="openMediaVault('image_path', 'preview')" class="w-full sm:w-auto text-[10px] font-black text-white bg-brand-dark px-6 py-3 rounded-xl uppercase hover:bg-brand-gold hover:text-brand-dark shadow-lg transition-all whitespace-nowrap">
                             Vault Picker

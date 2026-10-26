@@ -45,15 +45,15 @@ class Phase9ProductionReadinessTest extends TestCase
         $editorStylePath = public_path('build/'.$manifest['resources/js/app.js']['css'][0]);
 
         $this->assertSame(383, strlen($normalizedManifest));
-        $this->assertSame('f64f2c148e63661e8f641afbbb0d993187f3b9c182a45e86cafb04ae2d2ee535', hash('sha256', $normalizedManifest));
-        $this->assertSame('assets/app-DbDcOX-Y.css', $manifest['resources/css/app.css']['file']);
+        $this->assertSame('9ff0b73a9b23e4eef149751c1634d88730708a71b10e3d355f5aafffc05253b5', hash('sha256', $normalizedManifest));
+        $this->assertSame('assets/app-CZ5nh2oA.css', $manifest['resources/css/app.css']['file']);
         $this->assertFileExists($assetPath);
-        $this->assertSame(298893, filesize($assetPath));
-        $this->assertSame('5f48381f728d87c5cd89c56d16a024b0eaf497436dccce3c63ac2c96fe00f9a6', hash_file('sha256', $assetPath));
-        $this->assertSame('assets/app-CRWgJY2L.js', $manifest['resources/js/app.js']['file']);
+        $this->assertSame(299966, filesize($assetPath));
+        $this->assertSame('90d3294da0b9932859d44831c88528049848df1262d5bb497ff70622e4e63979', hash_file('sha256', $assetPath));
+        $this->assertSame('assets/app-DB1AQ3eA.js', $manifest['resources/js/app.js']['file']);
         $this->assertFileExists($editorScriptPath);
-        $this->assertSame(533444, filesize($editorScriptPath));
-        $this->assertSame('50095470b408f8f976bba8b8a81b649eeae6b17ae124be379ee084559bb773bc', hash_file('sha256', $editorScriptPath));
+        $this->assertSame(533961, filesize($editorScriptPath));
+        $this->assertSame('fffdfc48f49753d80cfff50e158d36084783526525fd998e955d908cff6acb0f', hash_file('sha256', $editorScriptPath));
         $this->assertSame('assets/app-BC2rb0sg.css', $manifest['resources/js/app.js']['css'][0]);
         $this->assertFileExists($editorStylePath);
         $this->assertSame(161368, filesize($editorStylePath));
@@ -64,6 +64,8 @@ class Phase9ProductionReadinessTest extends TestCase
         $this->assertFileDoesNotExist(public_path('build/assets/app-BoAFSeC4.css'));
         $this->assertFileDoesNotExist(public_path('build/assets/app-4krHC8Lc.css'));
         $this->assertFileDoesNotExist(public_path('build/assets/app-7ZVPn1kE.css'));
+        $this->assertFileDoesNotExist(public_path('build/assets/app-DbDcOX-Y.css'));
+        $this->assertFileDoesNotExist(public_path('build/assets/app-CRWgJY2L.js'));
     }
 
     public function test_phase_two_migration_preserves_representative_content_and_inquiries(): void

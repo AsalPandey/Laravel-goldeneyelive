@@ -22,8 +22,8 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         @if($showTitle)
             <div class="md:col-span-2">
-                <label class="block text-xs font-black uppercase text-zinc-500 mb-2 tracking-widest">Custom SEO Meta Title</label>
-                <input type="text" name="meta_title" value="{{ old('meta_title', $model?->meta_title) }}"
+                <label for="cms_meta_title" class="block text-xs font-black uppercase text-zinc-500 mb-2 tracking-widest">Custom SEO Meta Title</label>
+                <input id="cms_meta_title" type="text" name="meta_title" value="{{ old('meta_title', $model?->meta_title) }}"
                        class="w-full rounded-xl border-zinc-200 dark:bg-zinc-800 dark:border-zinc-700 dark:text-white h-12 px-4 text-sm"
                        maxlength="{{ $metaTitleMax }}"
                        placeholder="Leave empty to use the content title">
@@ -33,24 +33,24 @@
         @endif
 
         <div class="md:col-span-2">
-            <label class="block text-xs font-black uppercase text-zinc-500 mb-2 tracking-widest">SEO Meta Description</label>
-            <textarea name="meta_description" rows="2" maxlength="{{ $metaDescriptionMax }}"
+            <label for="cms_meta_description" class="block text-xs font-black uppercase text-zinc-500 mb-2 tracking-widest">SEO Meta Description</label>
+            <textarea id="cms_meta_description" name="meta_description" rows="2" maxlength="{{ $metaDescriptionMax }}"
                       class="w-full rounded-xl border-zinc-200 dark:bg-zinc-800 dark:border-zinc-700 dark:text-white p-4 text-sm">{{ old('meta_description', $model?->meta_description) }}</textarea>
             <p class="text-[10px] text-zinc-400 mt-2">Summarize the visible content accurately in up to {{ $metaDescriptionMax }} characters. Search engines may choose a different snippet.</p>
             @error('meta_description') <p class="text-xs text-red-600 mt-2">{{ $message }}</p> @enderror
         </div>
 
         <div>
-            <label class="block text-xs font-black uppercase text-zinc-500 mb-2 tracking-widest">SEO Meta Keywords</label>
-            <input type="text" name="meta_keywords" value="{{ old('meta_keywords', $model?->meta_keywords) }}" maxlength="{{ $metaKeywordsMax }}"
+            <label for="cms_meta_keywords" class="block text-xs font-black uppercase text-zinc-500 mb-2 tracking-widest">SEO Meta Keywords</label>
+            <input id="cms_meta_keywords" type="text" name="meta_keywords" value="{{ old('meta_keywords', $model?->meta_keywords) }}" maxlength="{{ $metaKeywordsMax }}"
                    class="w-full rounded-xl border-zinc-200 dark:bg-zinc-800 dark:border-zinc-700 dark:text-white h-12 px-4 text-sm"
                    placeholder="Relevant topics separated by commas">
             @error('meta_keywords') <p class="text-xs text-red-600 mt-2">{{ $message }}</p> @enderror
         </div>
 
         <div>
-            <label class="block text-xs font-black uppercase text-zinc-500 mb-2 tracking-widest">AEO Summary (AI Answer Snippet)</label>
-            <textarea name="aeo_summary" rows="2" maxlength="{{ $aeoSummaryMax }}"
+            <label for="cms_aeo_summary" class="block text-xs font-black uppercase text-zinc-500 mb-2 tracking-widest">AEO Summary (AI Answer Snippet)</label>
+            <textarea id="cms_aeo_summary" name="aeo_summary" rows="2" maxlength="{{ $aeoSummaryMax }}"
                       class="w-full rounded-xl border-zinc-200 dark:bg-zinc-800 dark:border-zinc-700 dark:text-white p-4 text-sm"
                       placeholder="Answer the content's main question in one or two factual sentences">{{ old('aeo_summary', $model?->aeo_summary) }}</textarea>
             <p class="text-[10px] text-zinc-400 mt-2">Use one or two factual sentences that agree with the visible content (up to {{ $aeoSummaryMax }} characters).</p>

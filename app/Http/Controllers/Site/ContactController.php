@@ -13,6 +13,7 @@ use App\Models\Course;
 use App\Models\JoinNowQuery;
 use App\Models\NewsLetter;
 use App\Models\SiteSetting;
+use App\Support\PublicTrackingContext;
 use App\Support\Recaptcha;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -103,7 +104,7 @@ class ContactController extends Controller
 
     public function joinNow(Request $request)
     {
-        $selectedCourse = $request->query('course') ?? $request->query('slug');
+        $selectedCourse = PublicTrackingContext::input('course', PublicTrackingContext::input('slug', 'undecided'));
 
         return view('site.join-now.join-now', [
             'courses' => Course::publiclyVisible()->orderBy('name')->get(),

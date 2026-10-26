@@ -19,31 +19,31 @@
                 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Course Name</label>
-                        <input type="text" name="name" value="{{ old('name', $course->name) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_name" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Course Name</label>
+                        <input id="cms_name" type="text" name="name" value="{{ old('name', $course->name) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">URL Slug</label>
-                        <input type="text" name="slug" value="{{ old('slug', $course->slug ?: \Illuminate\Support\Str::slug($course->name)) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3 bg-neutral-50 dark:bg-neutral-950">
+                        <label for="cms_slug" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">URL Slug</label>
+                        <input id="cms_slug" type="text" name="slug" value="{{ old('slug', $course->slug ?: \Illuminate\Support\Str::slug($course->name)) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3 bg-neutral-50 dark:bg-neutral-950">
                         <p class="text-[10px] text-red-500 mt-1 italic font-bold">Warning: Changing this will break existing links to this course.</p>
                         @error('slug') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Course Badge (e.g. Job Oriented)</label>
-                        <input type="text" name="badge_text" value="{{ old('badge_text', $course->badge_text) }}" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3" placeholder="Job Oriented">
+                        <label for="cms_badge_text" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Course Badge (e.g. Job Oriented)</label>
+                        <input id="cms_badge_text" type="text" name="badge_text" value="{{ old('badge_text', $course->badge_text) }}" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3" placeholder="Job Oriented">
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Display Order</label>
-                        <input type="number" name="display_order" value="{{ old('display_order', $course->display_order ?? 100) }}" min="0" max="9999" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_display_order" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Display Order</label>
+                        <input id="cms_display_order" type="number" name="display_order" value="{{ old('display_order', $course->display_order ?? 100) }}" min="0" max="9999" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                         <p class="text-[10px] text-neutral-500 mt-1 italic">Lower numbers appear first. Use 1-10 for seasonal hot courses.</p>
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Category</label>
-                        <select name="category_id" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_category_id" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Category</label>
+                        <select id="cms_category_id" name="category_id" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                             @foreach($categories as $category)
                                 <option value="{{ $category->id }}" {{ old('category_id', $course->category_id) == $category->id ? 'selected' : '' }}>
                                     {{ $category->name }}
@@ -54,25 +54,25 @@
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Price</label>
-                        <input type="text" name="price" value="{{ old('price', $course->price) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_price" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Price</label>
+                        <input id="cms_price" type="text" name="price" value="{{ old('price', $course->price) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Duration</label>
-                        <input type="text" name="duration" value="{{ old('duration', $course->duration) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_duration" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Duration</label>
+                        <input id="cms_duration" type="text" name="duration" value="{{ old('duration', $course->duration) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Manual Instructor or Teaching Team (Fallback)</label>
-                        <input type="text" name="instructor" value="{{ old('instructor', $course->instructor) }}" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_instructor" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Manual Instructor or Teaching Team (Fallback)</label>
+                        <input id="cms_instructor" type="text" name="instructor" value="{{ old('instructor', $course->instructor) }}" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                         <p class="mt-1 text-xs text-neutral-500">Used only when no linked faculty profile is selected. Selecting a profile synchronizes the public instructor name.</p>
                         @error('instructor') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Linked Faculty Profile (Preferred Authority)</label>
-                        <select name="teacher_id" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_teacher_id" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Linked Faculty Profile (Preferred Authority)</label>
+                        <select id="cms_teacher_id" name="teacher_id" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                             <option value="">No verified faculty profile link</option>
                             @foreach($teachers as $teacher)
                                 <option value="{{ $teacher->id }}" {{ (string) old('teacher_id', $course->teacher_id) === (string) $teacher->id ? 'selected' : '' }}>
@@ -85,13 +85,13 @@
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Capacity</label>
-                        <input type="text" name="capacity" value="{{ old('capacity', $course->capacity) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_capacity" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Capacity</label>
+                        <input id="cms_capacity" type="text" name="capacity" value="{{ old('capacity', $course->capacity) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Status</label>
-                        <select name="status" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_status" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Status</label>
+                        <select id="cms_status" name="status" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                             <option value="active" {{ old('status', $course->status) == 'active' ? 'selected' : '' }}>Active (Public)</option>
                             <option value="inactive" {{ old('status', $course->status) == 'inactive' ? 'selected' : '' }}>Inactive (Draft)</option>
                         </select>
@@ -99,12 +99,12 @@
                 </div>
 
                 <div>
-                    <label class="premium-label">Full Curriculum Description</label>
+                    <label for="description" class="premium-label">Full Curriculum Description</label>
                     <textarea name="description" id="description" rows="3" required data-cms-rich-text class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white p-3">{{ old('description', $course->description) }}</textarea>
                 </div>
 
                 <div>
-                    <label class="premium-label">Target Outcomes / Course Outline</label>
+                    <label for="course_outline" class="premium-label">Target Outcomes / Course Outline</label>
                     <textarea name="course_outline" id="course_outline" rows="5" required data-cms-rich-text class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-brand-gold focus:ring-brand-gold dark:bg-neutral-900 dark:border-neutral-700 dark:text-white p-3">{{ old('course_outline', $course->course_outline) }}</textarea>
                 </div>
 
@@ -119,7 +119,7 @@
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 bg-neutral-50 dark:bg-neutral-900 rounded-xl border border-neutral-100">
                     <div>
-                        <label class="block text-sm font-bold mb-2">Course Photo</label>
+                        <span class="block text-sm font-bold mb-2">Course Photo</span>
                         <div class="space-y-3">
                             <div class="flex items-center gap-3">
                                 <img src="{{ asset($course->photo) }}" id="course_photo_preview" class="h-16 w-16 object-cover rounded shadow border">
@@ -127,10 +127,12 @@
                             </div>
                             <div class="flex flex-col gap-2">
                                 <span class="text-[9px] font-bold text-neutral-400 uppercase">Option A: Upload</span>
-                                <input type="file" name="photo" class="block w-full text-xs">
+                                <label for="cms_photo" class="sr-only">Photo</label>
+                                <input id="cms_photo" type="file" name="photo" class="block w-full text-xs">
                                 <span class="text-[9px] font-bold text-neutral-400 uppercase mt-1">Option B: Use Library Path</span>
                                 <div class="flex gap-2">
-                                <input type="text" name="photo_path" value="{{ old('photo_path', \App\Support\PublicAsset::isManagedPath($course->getRawOriginal('photo') ?? '') ? '' : $course->getRawOriginal('photo')) }}" placeholder="e.g. site/img/cat-1.jpg" class="flex-1 text-xs rounded border-neutral-300 dark:bg-neutral-800 h-8 px-2">
+                                <label for="cms_photo_path" class="sr-only">Photo path</label>
+                                <input id="cms_photo_path" type="text" name="photo_path" value="{{ old('photo_path', \App\Support\PublicAsset::isManagedPath($course->getRawOriginal('photo') ?? '') ? '' : $course->getRawOriginal('photo')) }}" placeholder="e.g. site/img/cat-1.jpg" class="flex-1 text-xs rounded border-neutral-300 dark:bg-neutral-800 h-8 px-2">
                                     <button type="button" onclick="openMediaVault('photo_path', 'course_photo_preview')" class="bg-brand-dark text-brand-gold text-[8px] font-black uppercase px-3 rounded-md hover:bg-brand-gold hover:text-brand-dark transition-all">Pick</button>
                                 </div>
                                 @error('photo_path') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
@@ -138,7 +140,7 @@
                         </div>
                     </div>
                     <div class="border-l pl-6 flex flex-col justify-center">
-                        <label class="block text-sm font-bold mb-2">Branding Hub</label>
+                        <span class="block text-sm font-bold mb-2">Branding Hub</span>
                         <p class="text-[10px] text-neutral-500 mb-3 text-pretty">Reuse core branding assets here to keep course visuals consistent with the homepage.</p>
                         <button type="button" onclick="openMediaVault('photo_path', 'course_photo_preview')" class="inline-flex items-center gap-2 text-xs font-bold text-brand-gold hover:text-brand-dark transition-all">
                             <i class="fa fa-images"></i> Browse Library
@@ -158,7 +160,7 @@
                 <div class="p-4 bg-neutral-50 dark:bg-neutral-900 rounded-xl border border-neutral-100 space-y-3">
                     <input type="hidden" name="faqs_present" value="1">
                     <div class="flex items-center justify-between">
-                        <label class="block text-sm font-bold">Assign FAQs to Course (Optional)</label>
+                        <span class="block text-sm font-bold">Assign FAQs to Course (Optional)</span>
                         <span class="text-[10px] text-neutral-500">Checkbox UI (Searchable controls may be added for larger FAQ sets)</span>
                     </div>
                     @if(isset($faqs) && $faqs->count() > 0)

@@ -36,7 +36,14 @@ final class BrandingPresentation
     {
         $url = self::url($path, $fallback);
 
-        return PublicAsset::isManagedPath($url) ? CanonicalUrl::to($url) : PublicAsset::canonicalUrl($path, $fallback);
+        if (PublicAsset::isManagedPath($url)) {
+            $query = [];
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+            return CanonicalUrl::to($url, $query);
+        }
+
+        return PublicAsset::canonicalUrl($path, $fallback);
     }
 
     public static function path(?string $path, string $fallback = 'site/img/carousel-1.png'): string

@@ -190,7 +190,7 @@ final class StructuredData
             'name' => $siteName,
             'foundingDate' => $settings['founding_year'] ?? null,
             'url' => CanonicalUrl::to('/'),
-            'logo' => PublicAsset::canonicalUrl($settings['site_logo'] ?? null, 'site/img/logo.png'),
+            'logo' => BrandingPresentation::canonicalUrl($settings['site_logo'] ?? null, 'site/img/logo.png'),
             'description' => $settings['meta_description'] ?? 'Golden Eye Academy offers IELTS/PTE, Japanese, Korean, English, computer, office, web development, and IT classes in Pokhara, Nepal.',
             'address' => filled($settings['site_address'] ?? null) ? [
                 '@type' => 'PostalAddress',

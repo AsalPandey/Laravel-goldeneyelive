@@ -146,6 +146,32 @@ const observeForm = (form) => {
     observedForms.add(form);
 };
 
+const associateEditorLabels = (textarea, editor) => {
+    const labels = Array.from(textarea.labels ?? []);
+    const labelIds = labels.map((label, index) => {
+        label.id ||= `${textarea.id}-label-${index + 1}`;
+
+        return label.id;
+    });
+
+    editor.editor.setAttribute('role', 'textbox');
+    editor.editor.setAttribute('aria-multiline', 'true');
+    if (labelIds.length) {
+        editor.editor.setAttribute('aria-labelledby', labelIds.join(' '));
+    } else if (textarea.getAttribute('aria-label')) {
+        editor.editor.setAttribute('aria-label', textarea.getAttribute('aria-label'));
+    }
+
+    const focusEditor = (event) => {
+        event.preventDefault();
+        editor.s.focus();
+    };
+    labels.forEach((label) => label.addEventListener('click', focusEditor));
+    editor.events.on('beforeDestruct', () => {
+        labels.forEach((label) => label.removeEventListener('click', focusEditor));
+    });
+};
+
 const initialize = (scope = document) => {
     const textareas = scope.matches?.(editorSelector)
         ? [scope]
@@ -162,6 +188,7 @@ const initialize = (scope = document) => {
         }
 
         const editor = Jodit.make(textarea, editorOptions);
+        associateEditorLabels(textarea, editor);
         editor.events.on('change', () => synchronizeEditor(editor));
         editorInstances.set(textarea, editor);
         textarea.dataset.cmsRichTextInitialized = 'true';

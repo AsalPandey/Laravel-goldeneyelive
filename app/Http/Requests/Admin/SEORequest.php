@@ -25,8 +25,10 @@ class SEORequest extends FormRequest
         $normalized = [];
 
         foreach ($fields as $field) {
-            if ($this->has($field)) {
-                $normalized[$field] = PublicCtaContract::normalizeBrandText((string) $this->input($field));
+            $value = $this->input($field);
+
+            if (is_string($value)) {
+                $normalized[$field] = PublicCtaContract::normalizeBrandText($value);
             }
         }
 

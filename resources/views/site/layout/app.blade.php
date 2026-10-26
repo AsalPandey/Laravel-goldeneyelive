@@ -6,11 +6,11 @@
 @endphp
 <body class="bg-zinc-50/50"
     data-tracking-event="{{ trim($__env->yieldContent('tracking_event', '')) }}"
-    data-source-page="{{ trim($__env->yieldContent('tracking_source_page', request('source_page', $trackingRouteName ?? request()->path()))) }}"
-    data-source-section="{{ trim($__env->yieldContent('tracking_source_section', request('source_section', ''))) }}"
-    data-selected-course="{{ trim($__env->yieldContent('tracking_selected_course', request('selected_course', request('course', '')))) }}"
-    data-audience-type="{{ trim($__env->yieldContent('tracking_audience_type', request('audience_type', ''))) }}"
-    data-inquiry-intent="{{ trim($__env->yieldContent('tracking_inquiry_intent', request('inquiry_intent', ''))) }}">
+    data-source-page="{{ trim($__env->yieldContent('tracking_source_page', \App\Support\PublicTrackingContext::input('source_page', $trackingRouteName ?? request()->path()))) }}"
+    data-source-section="{{ trim($__env->yieldContent('tracking_source_section', \App\Support\PublicTrackingContext::input('source_section'))) }}"
+    data-selected-course="{{ trim($__env->yieldContent('tracking_selected_course', \App\Support\PublicTrackingContext::input('selected_course', \App\Support\PublicTrackingContext::input('course')))) }}"
+    data-audience-type="{{ trim($__env->yieldContent('tracking_audience_type', \App\Support\PublicTrackingContext::input('audience_type'))) }}"
+    data-inquiry-intent="{{ trim($__env->yieldContent('tracking_inquiry_intent', \App\Support\PublicTrackingContext::input('inquiry_intent'))) }}">
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Premium Loading Spinner -->
     <div id="spinner" class="bg-brand-dark position-fixed translate-middle w-100 vh-100 top-50 start-50 d-flex flex-column align-items-center justify-content-center" style="z-index: 999999;">

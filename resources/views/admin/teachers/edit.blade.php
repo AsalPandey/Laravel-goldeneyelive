@@ -22,34 +22,34 @@
                 @endif
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Full Name</label>
-                        <input type="text" name="name" value="{{ old('name', $teacher->name) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_name" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Full Name</label>
+                        <input id="cms_name" type="text" name="name" value="{{ old('name', $teacher->name) }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Designation</label>
-                        <input type="text" name="designation" value="{{ old('designation', $teacher->designation) }}" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_designation" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Designation</label>
+                        <input id="cms_designation" type="text" name="designation" value="{{ old('designation', $teacher->designation) }}" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Bio</label>
-                    <textarea name="bio" rows="4" data-cms-rich-text class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white p-3">{{ old('bio', $teacher->bio) }}</textarea>
+                    <label for="cms_bio" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Bio</label>
+                    <textarea id="cms_bio" name="bio" rows="4" data-cms-rich-text class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white p-3">{{ old('bio', $teacher->bio) }}</textarea>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Facebook URL</label>
-                        <input type="url" name="facebook_url" value="{{ old('facebook_url', $teacher->facebook_url) }}" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_facebook_url" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Facebook URL</label>
+                        <input id="cms_facebook_url" type="url" name="facebook_url" value="{{ old('facebook_url', $teacher->facebook_url) }}" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">LinkedIn URL</label>
-                        <input type="url" name="linkedin_url" value="{{ old('linkedin_url', $teacher->linkedin_url) }}" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_linkedin_url" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">LinkedIn URL</label>
+                        <input id="cms_linkedin_url" type="url" name="linkedin_url" value="{{ old('linkedin_url', $teacher->linkedin_url) }}" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Status</label>
-                    <select name="status" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                    <label for="cms_status" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Status</label>
+                    <select id="cms_status" name="status" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                         <option value="active" {{ old('status', $teacher->status) == 'active' ? 'selected' : '' }}>Active</option>
                         <option value="inactive" {{ old('status', $teacher->status) == 'inactive' ? 'selected' : '' }}>Inactive</option>
                     </select>
@@ -57,7 +57,7 @@
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 bg-neutral-50 dark:bg-neutral-900 rounded-xl border border-neutral-100">
                     <div>
-                        <label class="block text-sm font-bold mb-2">Staff Photo</label>
+                        <span class="block text-sm font-bold mb-2">Staff Photo</span>
                         <div class="space-y-3">
                             @if($teacher->photo)
                             <div class="flex items-center gap-3">
@@ -67,10 +67,12 @@
                             @endif
                             <div class="flex flex-col gap-2">
                                 <span class="text-[9px] font-bold text-neutral-400 uppercase">Option A: Upload New</span>
-                                <input type="file" name="photo" class="block w-full text-xs">
+                                <label for="cms_photo" class="sr-only">Photo</label>
+                                <input id="cms_photo" type="file" name="photo" class="block w-full text-xs">
                                 <span class="text-[9px] font-bold text-neutral-400 uppercase mt-1">Option B: Use Library Path</span>
                                 <div class="flex gap-2">
-                                    <input type="text" name="photo_path" value="{{ old('photo_path', $teacher->getRawOriginal('photo_asset_id') ? '' : $teacher->getRawOriginal('photo')) }}" placeholder="e.g. site/img/team-1.jpg" class="flex-1 text-xs rounded border-neutral-300 dark:bg-neutral-800 h-8 px-2">
+                                    <label for="cms_photo_path" class="sr-only">Photo path</label>
+                                    <input id="cms_photo_path" type="text" name="photo_path" value="{{ old('photo_path', $teacher->getRawOriginal('photo_asset_id') ? '' : $teacher->getRawOriginal('photo')) }}" placeholder="e.g. site/img/team-1.jpg" class="flex-1 text-xs rounded border-neutral-300 dark:bg-neutral-800 h-8 px-2">
                                     <button type="button" onclick="openMediaVault('photo_path', 'teacher_photo_preview')" class="bg-neutral-900 text-white text-[8px] font-black uppercase px-3 rounded-md hover:bg-orange-600 transition-all">Pick</button>
                                 </div>
                                 @error('photo_path') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
@@ -84,7 +86,7 @@
                         </div>
                     </div>
                     <div class="border-l pl-6 flex flex-col justify-center">
-                        <label class="block text-sm font-bold mb-2">Media Vault</label>
+                        <span class="block text-sm font-bold mb-2">Media Vault</span>
                         <p class="text-[10px] text-neutral-500 mb-3">Quickly access the branding hub to find existing files for this profile.</p>
                         <button type="button" onclick="openMediaVault('photo_path', 'teacher_photo_preview')" class="inline-flex items-center gap-2 text-xs font-bold text-orange-600 hover:text-orange-700">
                             <i class="fa fa-images"></i> Browse Library

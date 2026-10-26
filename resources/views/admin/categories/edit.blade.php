@@ -25,16 +25,16 @@
                             <h3 class="text-xs font-black uppercase tracking-widest text-neutral-400">Department Identity</h3>
                             
                             <div class="space-y-2">
-                                <label class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Category Name</label>
-                                <input type="text" name="name" value="{{ old('name', $category->name) }}" required
+                                <label for="cms_name" class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Category Name</label>
+                                <input id="cms_name" type="text" name="name" value="{{ old('name', $category->name) }}" required
                                        class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-brand-gold focus:ring-0 transition-all font-bold placeholder:font-normal"
                                        placeholder="e.g., Computer Classes">
                                 @error('name') <p class="text-rose-500 text-[10px] font-bold mt-1 uppercase">{{ $message }}</p> @enderror
                             </div>
 
                             <div class="space-y-2">
-                                <label class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Custom Slug</label>
-                                <input type="text" name="slug" value="{{ old('slug', $category->slug ?: \Illuminate\Support\Str::slug($category->name)) }}" required
+                                <label for="cms_slug" class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Custom Slug</label>
+                                <input id="cms_slug" type="text" name="slug" value="{{ old('slug', $category->slug ?: \Illuminate\Support\Str::slug($category->name)) }}" required
                                        class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-brand-gold focus:ring-0 transition-all font-mono text-[11px]"
                                        placeholder="computer-classes">
                                 <p class="text-[10px] text-neutral-500 mt-1 italic">Required. Use lowercase words with hyphens.</p>
@@ -47,16 +47,16 @@
                             <h3 class="text-xs font-black uppercase tracking-widest text-neutral-400">Display & Control</h3>
                             <div class="grid grid-cols-2 gap-4">
                                 <div class="space-y-2">
-                                    <label class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Status</label>
-                                    <select name="status" class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-brand-gold focus:ring-0 transition-all font-bold">
+                                    <label for="cms_status" class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Status</label>
+                                    <select id="cms_status" name="status" class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-brand-gold focus:ring-0 transition-all font-bold">
                                         <option value="active" {{ old('status', $category->status) === 'active' ? 'selected' : '' }}>Active</option>
                                         <option value="inactive" {{ old('status', $category->status) === 'inactive' ? 'selected' : '' }}>Inactive</option>
                                     </select>
                                     @error('status') <p class="text-rose-500 text-[10px] font-bold mt-1 uppercase">{{ $message }}</p> @enderror
                                 </div>
                                 <div class="space-y-2">
-                                    <label class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Order Priority</label>
-                                    <input type="number" name="order_priority" value="{{ old('order_priority', $category->order_priority) }}"
+                                    <label for="cms_order_priority" class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Order Priority</label>
+                                    <input id="cms_order_priority" type="number" name="order_priority" value="{{ old('order_priority', $category->order_priority) }}"
                                            class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-brand-gold focus:ring-0 transition-all font-bold"
                                            placeholder="0">
                                     @error('order_priority') <p class="text-rose-500 text-[10px] font-bold mt-1 uppercase">{{ $message }}</p> @enderror
@@ -74,11 +74,13 @@
                                 <div class="flex-1 space-y-3">
                                     <div class="space-y-1">
                                         <span class="text-[9px] font-black uppercase text-neutral-400">Option A: Upload New</span>
-                                        <input type="file" name="image" class="block w-full text-[10px] text-neutral-500">
+                                        <label for="cms_image" class="sr-only">Image</label>
+                                        <input id="cms_image" type="file" name="image" class="block w-full text-[10px] text-neutral-500">
                                     </div>
                                     <div class="space-y-1">
                                         <span class="text-[9px] font-black uppercase text-neutral-400">Option B: Use Library Path</span>
                                         <div class="flex gap-2">
+                                            <label for="cat_image_path" class="sr-only">Image path</label>
                                             <input type="text" name="image_path" id="cat_image_path" value="{{ old('image_path', $category->getRawOriginal('image_asset_id') ? '' : $category->image) }}" class="flex-1 px-3 py-2 rounded-lg border-neutral-100 bg-white text-[10px] font-mono" placeholder="site/img/cat-1.jpg">
                                             <button type="button" onclick="openMediaVault('image_path', 'cat_preview')" class="px-3 py-2 bg-brand-dark text-brand-gold text-[9px] font-black uppercase rounded-lg hover:bg-brand-gold hover:text-brand-dark transition-all">Pick</button>
                                         </div>
@@ -101,8 +103,8 @@
                             <h3 class="text-xs font-black uppercase tracking-widest text-neutral-400">Context & Purpose</h3>
                             
                             <div class="space-y-2">
-                                <label class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Description</label>
-                                <textarea name="description" rows="5"
+                                <label for="cms_description" class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Description</label>
+                                <textarea id="cms_description" name="description" rows="5"
                                           class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-brand-gold focus:ring-0 transition-all resize-none font-medium"
                                           placeholder="Define what this department covers...">{{ old('description', $category->description) }}</textarea>
                                 @error('description') <p class="text-rose-500 text-[10px] font-bold mt-1 uppercase">{{ $message }}</p> @enderror

@@ -132,7 +132,7 @@
                         
                         <div class="space-y-8">
                             <div>
-                                <label class="premium-label">Official Institution Logo</label>
+                                <span class="premium-label">Official Institution Logo</span>
                                 <div class="flex items-center gap-6 p-6 bg-zinc-50 rounded-2xl border border-zinc-100">
                                     <div class="w-20 h-20 bg-white rounded-xl shadow-sm flex items-center justify-center p-2 border border-zinc-200">
                                         <img src="{{ \App\Support\BrandingPresentation::url($settings['site_logo'] ?? 'site/img/logo.png') }}"
@@ -140,8 +140,10 @@
                                              class="max-w-full max-h-full object-contain">
                                     </div>
                                     <div class="flex-1 space-y-2">
-                                        <input type="file" name="site_logo" class="text-xs">
+                                        <label for="cms_site_logo" class="sr-only">Site logo</label>
+                                        <input id="cms_site_logo" type="file" name="site_logo" class="text-xs">
                                         <div class="flex gap-2">
+                                            <label for="input_site_logo" class="sr-only">Site logo path</label>
                                             <input type="text" name="site_logo_path" id="input_site_logo" value="{{ old('site_logo_path', \App\Support\BrandingPresentation::selectionValue($settings['site_logo'] ?? '')) }}" class="premium-input h-10 text-[10px] py-1 px-3 flex-1" placeholder="Or select from library...">
                                             <button type="button" onclick="openPicker('input_site_logo')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[9px] font-black uppercase hover:bg-[#C5A059] hover:text-white transition-all whitespace-nowrap">
                                                 <i class="fa fa-images"></i>
@@ -154,12 +156,12 @@
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 @if($isAdmin)
                                 <div>
-                                    <label class="premium-label">Institution Name</label>
-                                    <input type="text" name="site_name" value="{{ old('site_name', $settings['site_name'] ?? 'Golden Eye') }}" class="premium-input font-black text-[#050C1C]" placeholder="e.g. Golden Eye">
+                                    <label for="cms_site_name" class="premium-label">Institution Name</label>
+                                    <input id="cms_site_name" type="text" name="site_name" value="{{ old('site_name', $settings['site_name'] ?? 'Golden Eye') }}" class="premium-input font-black text-[#050C1C]" placeholder="e.g. Golden Eye">
                                 </div>
                                 <div>
-                                    <label class="premium-label">Brand Suffix</label>
-                                    <input type="text" name="site_name_suffix" value="{{ old('site_name_suffix', $settings['site_name_suffix'] ?? 'Academy') }}" class="premium-input" placeholder="e.g. Academy">
+                                    <label for="cms_site_name_suffix" class="premium-label">Brand Suffix</label>
+                                    <input id="cms_site_name_suffix" type="text" name="site_name_suffix" value="{{ old('site_name_suffix', $settings['site_name_suffix'] ?? 'Academy') }}" class="premium-input" placeholder="e.g. Academy">
                                 </div>
                                 @else
                                 <div class="col-span-2 p-4 bg-zinc-50 rounded-xl border border-dashed border-zinc-200">
@@ -169,13 +171,13 @@
                             </div>
 
                             <div>
-                                <label class="premium-label">Logo Location Subtitle</label>
-                                <input type="text" name="logo_subtitle" value="{{ old('logo_subtitle', $settings['logo_subtitle'] ?? 'Pokhara — Srijanachowk') }}" class="premium-input" placeholder="e.g. Pokhara — Nepal">
+                                <label for="cms_logo_subtitle" class="premium-label">Logo Location Subtitle</label>
+                                <input id="cms_logo_subtitle" type="text" name="logo_subtitle" value="{{ old('logo_subtitle', $settings['logo_subtitle'] ?? 'Pokhara — Srijanachowk') }}" class="premium-input" placeholder="e.g. Pokhara — Nepal">
                                 <p class="helper-text">Appears below the Academy name in the header.</p>
                             </div>
 
                             <div class="pt-6 border-t border-zinc-100">
-                                <label class="premium-label">Browser Favicon</label>
+                                <span class="premium-label">Browser Favicon</span>
                                 <div class="flex items-center gap-6 p-6 bg-zinc-50 rounded-2xl border border-zinc-100">
                                     <div class="w-16 h-16 bg-white rounded-xl shadow-sm flex items-center justify-center p-2 border border-zinc-200">
                                         <img src="{{ \App\Support\BrandingPresentation::url($settings['site_favicon'] ?? 'site/img/logo.png') }}"
@@ -183,8 +185,10 @@
                                              class="w-8 h-8 object-contain">
                                     </div>
                                     <div class="flex-1 space-y-2">
-                                        <input type="file" name="site_favicon" class="text-xs">
+                                        <label for="cms_site_favicon" class="sr-only">Site favicon</label>
+                                        <input id="cms_site_favicon" type="file" name="site_favicon" class="text-xs">
                                         <div class="flex gap-2">
+                                            <label for="input_site_favicon" class="sr-only">Site favicon path</label>
                                             <input type="text" name="site_favicon_path" id="input_site_favicon" value="{{ old('site_favicon_path', \App\Support\BrandingPresentation::selectionValue($settings['site_favicon'] ?? '')) }}" class="premium-input h-10 text-[10px] py-1 px-3 flex-1" placeholder="Or select from library...">
                                             <button type="button" onclick="openPicker('input_site_favicon')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[9px] font-black uppercase hover:bg-[#C5A059] hover:text-white transition-all whitespace-nowrap">
                                                 <i class="fa fa-images"></i>
@@ -203,17 +207,17 @@
                         
                         <div class="space-y-6">
                             <div>
-                                <label class="premium-label">Hero Gold Badge Text</label>
-                                <input type="text" name="hero_badge_text" value="{{ old('hero_badge_text', $settings['hero_badge_text'] ?? 'Official Global Academy') }}" class="premium-input">
+                                <label for="cms_hero_badge_text" class="premium-label">Hero Gold Badge Text</label>
+                                <input id="cms_hero_badge_text" type="text" name="hero_badge_text" value="{{ old('hero_badge_text', $settings['hero_badge_text'] ?? 'Official Global Academy') }}" class="premium-input">
                             </div>
                             <div class="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label class="premium-label">Hero CTA 1 (Primary)</label>
-                                    <input type="text" name="hero_cta_1_text" value="{{ old('hero_cta_1_text', $settings['hero_cta_1_text'] ?? 'Ask for Course Help') }}" class="premium-input">
+                                    <label for="cms_hero_cta_1_text" class="premium-label">Hero CTA 1 (Primary)</label>
+                                    <input id="cms_hero_cta_1_text" type="text" name="hero_cta_1_text" value="{{ old('hero_cta_1_text', $settings['hero_cta_1_text'] ?? 'Ask for Course Help') }}" class="premium-input">
                                 </div>
                                 <div>
-                                    <label class="premium-label">Hero CTA 2 (Secondary)</label>
-                                    <input type="text" name="hero_cta_2_text" value="{{ old('hero_cta_2_text', $settings['hero_cta_2_text'] ?? 'See Courses') }}" class="premium-input">
+                                    <label for="cms_hero_cta_2_text" class="premium-label">Hero CTA 2 (Secondary)</label>
+                                    <input id="cms_hero_cta_2_text" type="text" name="hero_cta_2_text" value="{{ old('hero_cta_2_text', $settings['hero_cta_2_text'] ?? 'See Courses') }}" class="premium-input">
                                 </div>
                             </div>
                             <div>
@@ -233,24 +237,29 @@
                         
                         <div class="space-y-6">
                             <div>
-                                <label class="premium-label">Mobile Menu Label</label>
-                                <input type="text" name="navbar_menu_label" value="{{ old('navbar_menu_label', $settings['navbar_menu_label'] ?? 'MENU') }}" class="premium-input" placeholder="e.g. EXPLORE">
+                                <label for="cms_navbar_menu_label" class="premium-label">Mobile Menu Label</label>
+                                <input id="cms_navbar_menu_label" type="text" name="navbar_menu_label" value="{{ old('navbar_menu_label', $settings['navbar_menu_label'] ?? 'MENU') }}" class="premium-input" placeholder="e.g. EXPLORE">
                             </div>
                             <div>
-                                <label class="premium-label">Footer FAQ Heading</label>
-                                <input type="text" name="footer_faq_title" value="{{ old('footer_faq_title', $settings['footer_faq_title'] ?? 'Academic Guide') }}" class="premium-input">
+                                <label for="cms_footer_faq_title" class="premium-label">Footer FAQ Heading</label>
+                                <input id="cms_footer_faq_title" type="text" name="footer_faq_title" value="{{ old('footer_faq_title', $settings['footer_faq_title'] ?? 'Academic Guide') }}" class="premium-input">
                             </div>
                             <div>
-                                <label class="premium-label">WhatsApp CTA Text</label>
-                                <input type="text" name="whatsapp_cta_text" value="{{ old('whatsapp_cta_text', $settings['whatsapp_cta_text'] ?? $settings['whatsapp_button_text'] ?? 'Message on WhatsApp') }}" class="premium-input" placeholder="Message on WhatsApp">
-                                <input type="text" name="whatsapp_cta_subtext" value="{{ old('whatsapp_cta_subtext', $settings['whatsapp_cta_subtext'] ?? 'Quick reply for course questions.') }}" class="premium-input mt-3" placeholder="Quick reply for course questions.">
-                                <textarea name="whatsapp_prefill_message" rows="2" class="premium-input h-auto py-3 mt-3" placeholder="Prefilled WhatsApp message">{{ old('whatsapp_prefill_message', $settings['whatsapp_prefill_message'] ?? 'Hi Golden Eye Academy, I have a question about classes and enrollment.') }}</textarea>
+                                <span class="premium-label">WhatsApp CTA Text</span>
+                                <label for="cms_whatsapp_cta_text" class="sr-only">Whatsapp cta text</label>
+                                <input id="cms_whatsapp_cta_text" type="text" name="whatsapp_cta_text" value="{{ old('whatsapp_cta_text', $settings['whatsapp_cta_text'] ?? $settings['whatsapp_button_text'] ?? 'Message on WhatsApp') }}" class="premium-input" placeholder="Message on WhatsApp">
+                                <label for="cms_whatsapp_cta_subtext" class="sr-only">Whatsapp cta subtext</label>
+                                <input id="cms_whatsapp_cta_subtext" type="text" name="whatsapp_cta_subtext" value="{{ old('whatsapp_cta_subtext', $settings['whatsapp_cta_subtext'] ?? 'Quick reply for course questions.') }}" class="premium-input mt-3" placeholder="Quick reply for course questions.">
+                                <label for="cms_whatsapp_prefill_message" class="sr-only">Whatsapp prefill message</label>
+                                <textarea id="cms_whatsapp_prefill_message" name="whatsapp_prefill_message" rows="2" class="premium-input h-auto py-3 mt-3" placeholder="Prefilled WhatsApp message">{{ old('whatsapp_prefill_message', $settings['whatsapp_prefill_message'] ?? 'Hi Golden Eye Academy, I have a question about classes and enrollment.') }}</textarea>
                             </div>
                             <div class="pt-6 border-t border-zinc-100">
-                                <label class="premium-label">Sticky Inquiry Labels</label>
+                                <span class="premium-label">Sticky Inquiry Labels</span>
                                 <div class="space-y-4">
-                                    <input type="text" name="inquiry_title" value="{{ old('inquiry_title', $settings['inquiry_title'] ?? 'Quick Inquiry') }}" class="premium-input" placeholder="Title">
-                                    <input type="text" name="inquiry_tab_text" value="{{ old('inquiry_tab_text', $settings['inquiry_tab_text'] ?? 'Quick Inquiry') }}" class="premium-input" placeholder="Tab Label">
+                                    <label for="cms_inquiry_title" class="sr-only">Inquiry title</label>
+                                    <input id="cms_inquiry_title" type="text" name="inquiry_title" value="{{ old('inquiry_title', $settings['inquiry_title'] ?? 'Quick Inquiry') }}" class="premium-input" placeholder="Title">
+                                    <label for="cms_inquiry_tab_text" class="sr-only">Inquiry tab text</label>
+                                    <input id="cms_inquiry_tab_text" type="text" name="inquiry_tab_text" value="{{ old('inquiry_tab_text', $settings['inquiry_tab_text'] ?? 'Quick Inquiry') }}" class="premium-input" placeholder="Tab Label">
                                 </div>
                             </div>
                         </div>
@@ -264,9 +273,11 @@
                         <div class="grid grid-cols-1 gap-4">
                             @for($i=1; $i<=4; $i++)
                             <div class="p-3 bg-zinc-50 rounded-2xl border border-zinc-100">
-                                <label class="premium-label text-[9px]">Stat {{ $i }}</label>
-                                <input type="text" name="stat_{{ $i }}_val" value="{{ old('stat_'.$i.'_val', $settings['stat_'.$i.'_val'] ?? '') }}" class="premium-input h-10 mb-2 font-black text-[#C5A059] text-xs" placeholder="Value (e.g. 5,000+)">
-                                <input type="text" name="stat_{{ $i }}_lab" value="{{ old('stat_'.$i.'_lab', $settings['stat_'.$i.'_lab'] ?? '') }}" class="premium-input h-8 text-[8px] uppercase tracking-wider" placeholder="Label (e.g. Graduates)">
+                                <span class="premium-label text-[9px]">Stat {{ $i }}</span>
+                                <label for="cms_stat_{{ $i }}_val" class="sr-only">Stat {{ $i }} value</label>
+                                <input id="cms_stat_{{ $i }}_val" type="text" name="stat_{{ $i }}_val" value="{{ old('stat_'.$i.'_val', $settings['stat_'.$i.'_val'] ?? '') }}" class="premium-input h-10 mb-2 font-black text-[#C5A059] text-xs" placeholder="Value (e.g. 5,000+)">
+                                <label for="cms_stat_{{ $i }}_lab" class="sr-only">Stat {{ $i }} label</label>
+                                <input id="cms_stat_{{ $i }}_lab" type="text" name="stat_{{ $i }}_lab" value="{{ old('stat_'.$i.'_lab', $settings['stat_'.$i.'_lab'] ?? '') }}" class="premium-input h-8 text-[8px] uppercase tracking-wider" placeholder="Label (e.g. Graduates)">
                             </div>
                             @endfor
                         </div>
@@ -290,7 +301,7 @@
                                     </div>
                                 </div>
                                 <div class="mt-4">
-                                    <label class="premium-label">Photo Reference (Vault Path)</label>
+                                    <label for="input_hero_image" class="premium-label">Photo Reference (Vault Path)</label>
                                     <div class="flex gap-2">
                                         <input type="text" name="hero_image_path" id="input_hero_image" value="{{ old('hero_image_path', \App\Support\BrandingPresentation::selectionValue($settings['hero_image'] ?? '')) }}" class="premium-input h-10 text-xs font-mono bg-transparent flex-1" placeholder="site/img/carousel-1.png">
                                         <button type="button" onclick="openPicker('input_hero_image')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[10px] font-black uppercase hover:bg-orange-600 hover:text-white transition-all whitespace-nowrap">
@@ -300,7 +311,7 @@
                                 </div>
                             </div>
                             <div class="pt-6 border-t border-zinc-100">
-                                <label class="premium-label">Social Share Image</label>
+                                <span class="premium-label">Social Share Image</span>
                                 <p class="helper-text mb-4">Used when the homepage is shared on WhatsApp, Facebook, LinkedIn and other platforms. A wide classroom or computer-class image works best.</p>
                                 <div class="relative rounded-2xl overflow-hidden border-4 border-zinc-50 shadow-inner group">
                                     <img src="{{ \App\Support\BrandingPresentation::url($settings['homepage_social_image'] ?? null, \App\Support\BrandingPresentation::path($settings['hero_image'] ?? null, 'site/img/logo.png')) }}"
@@ -314,7 +325,7 @@
                                     </div>
                                 </div>
                                 <div class="mt-4">
-                                    <label class="premium-label">Photo Reference (Vault Path)</label>
+                                    <label for="input_homepage_social_image" class="premium-label">Photo Reference (Vault Path)</label>
                                     <div class="flex gap-2">
                                         <input type="text" name="homepage_social_image_path" id="input_homepage_social_image" value="{{ old('homepage_social_image_path', \App\Support\BrandingPresentation::selectionValue($settings['homepage_social_image'] ?? '')) }}" class="premium-input h-10 text-xs font-mono bg-transparent flex-1" placeholder="Uses the Hero image when empty">
                                         <button type="button" onclick="openPicker('input_homepage_social_image')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[10px] font-black uppercase hover:bg-orange-600 hover:text-white transition-all whitespace-nowrap">
@@ -339,11 +350,11 @@
                         <h3 class="text-xl font-black uppercase text-zinc-800 mb-2">Hero Text & CTA</h3>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                             <div>
-                                <label class="premium-label">Main Heading</label>
-                                <input type="text" name="hero_title" value="{{ old('hero_title', $settings['hero_title'] ?? '') }}" class="premium-input h-14 text-lg font-black" placeholder="e.g. Empowering Your Future">
+                                <label for="cms_hero_title" class="premium-label">Main Heading</label>
+                                <input id="cms_hero_title" type="text" name="hero_title" value="{{ old('hero_title', $settings['hero_title'] ?? '') }}" class="premium-input h-14 text-lg font-black" placeholder="e.g. Empowering Your Future">
                             </div>
                             <div>
-                                <label class="premium-label">Hero Sub-Heading (Rich Text)</label>
+                                <label for="editor_hero_subtitle" class="premium-label">Hero Sub-Heading (Rich Text)</label>
                                 <textarea name="hero_subtitle" id="editor_hero_subtitle" rows="3" data-cms-rich-text class="premium-input h-auto py-3">{{ old('hero_subtitle', $settings['hero_subtitle'] ?? '') }}</textarea>
                             </div>
                         </div>
@@ -366,7 +377,7 @@
                         <button type="button" onclick="window.GoldenEyeRichTextEditor?.initialize(document)" class="text-[10px] font-black uppercase text-zinc-400 hover:text-[#C5A059] transition-all flex items-center gap-1">
                             <i class="fa fa-sync-alt"></i> Visual Refresh
                         </button>
-                        <select id="pageEditorSelector" onchange="switchPageEditor(this.value)" class="premium-input w-72 h-12 text-[10px] font-black uppercase border-zinc-100 shadow-sm focus:ring-4 focus:ring-[#C5A059]/10">
+                        <select id="pageEditorSelector" aria-label="Choose page content section" onchange="switchPageEditor(this.value)" class="premium-input w-72 h-12 text-[10px] font-black uppercase border-zinc-100 shadow-sm focus:ring-4 focus:ring-[#C5A059]/10">
                             <option value="page-home-sections">Homepage Sections & Cards</option>
                             <option value="page-audience-pages">Audience Landing Pages</option>
                             <option value="page-home-about">🏠 Home & About Summaries</option>
@@ -400,7 +411,7 @@
                             <h3 class="text-xl font-black uppercase text-zinc-800 mb-2">About Summary Card</h3>
                             <div class="space-y-6">
                                 <div>
-                                    <label class="premium-label">Summary Photo</label>
+                                    <span class="premium-label">Summary Photo</span>
                                     <div class="relative rounded-2xl overflow-hidden border-4 border-zinc-50 shadow-inner group">
                                         <img src="{{ \App\Support\BrandingPresentation::url($settings['about_image'] ?? null, 'site/img/about.jpg') }}"
                                              onerror="this.src='{{ asset('site/img/carousel-1.png') }}'"
@@ -412,7 +423,7 @@
                                         </div>
                                     </div>
                                     <div class="mt-4">
-                                        <label class="premium-label">Photo Reference (Vault Path)</label>
+                                        <label for="input_about_image" class="premium-label">Photo Reference (Vault Path)</label>
                                         <div class="flex gap-2">
                                             <input type="text" name="about_image_path" id="input_about_image" value="{{ old('about_image_path', \App\Support\BrandingPresentation::selectionValue($settings['about_image'] ?? '')) }}" class="premium-input h-10 text-xs font-mono bg-transparent flex-1" placeholder="site/img/about.jpg">
                                             <button type="button" onclick="openPicker('input_about_image')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[10px] font-black uppercase hover:bg-orange-600 hover:text-white transition-all whitespace-nowrap">
@@ -429,11 +440,11 @@
                                     </div>
                                 </div>
                                 <div>
-                                    <label class="premium-label">Section Title</label>
-                                    <input type="text" name="about_content_title" value="{{ old('about_content_title', $settings['about_content_title'] ?? '') }}" class="premium-input" placeholder="e.g. Welcome to Golden Eye">
+                                    <label for="cms_about_content_title" class="premium-label">Section Title</label>
+                                    <input id="cms_about_content_title" type="text" name="about_content_title" value="{{ old('about_content_title', $settings['about_content_title'] ?? '') }}" class="premium-input" placeholder="e.g. Welcome to Golden Eye">
                                 </div>
                                 <div>
-                                    <label class="premium-label">Section Summary Text (Rich Text)</label>
+                                    <label for="editor_about_summary" class="premium-label">Section Summary Text (Rich Text)</label>
                                     <textarea name="about_content" id="editor_about_summary" rows="4" data-cms-rich-text class="premium-input h-auto py-3 leading-relaxed">{{ old('about_content', $settings['about_content'] ?? '') }}</textarea>
                                 </div>
                             </div>
@@ -445,10 +456,10 @@
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 @for($i=1; $i<=9; $i++)
                                     <div>
-                                        <label class="premium-label text-[9px]">Point {{ $i }}</label>
+                                        <label for="cms_about_point_{{ $i }}" class="premium-label text-[9px]">Point {{ $i }}</label>
                                         <div class="relative">
                                             <i class="fas fa-check-circle absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500 text-xs"></i>
-                                            <input type="text" name="about_point_{{ $i }}" value="{{ old('about_point_'.$i, $settings['about_point_'.$i] ?? '') }}" class="premium-input h-10 text-xs pl-9">
+                                            <input id="cms_about_point_{{ $i }}" type="text" name="about_point_{{ $i }}" value="{{ old('about_point_'.$i, $settings['about_point_'.$i] ?? '') }}" class="premium-input h-10 text-xs pl-9">
                                         </div>
                                     </div>
                                 @endfor
@@ -466,8 +477,8 @@
                             <h3 class="text-xl font-black uppercase text-zinc-800 mb-2">About Page Headers</h3>
                             <div class="space-y-6">
                                 <div>
-                                    <label class="premium-label">Page Title</label>
-                                    <input type="text" name="about_header_title" value="{{ old('about_header_title', $settings['about_header_title'] ?? 'About Us') }}" class="premium-input">
+                                    <label for="cms_about_header_title" class="premium-label">Page Title</label>
+                                    <input id="cms_about_header_title" type="text" name="about_header_title" value="{{ old('about_header_title', $settings['about_header_title'] ?? 'About Us') }}" class="premium-input">
                                 </div>
                             </div>
                         </div>
@@ -475,6 +486,7 @@
                         <div class="brand-card lg:col-span-2">
                             <h3 class="text-xl font-black uppercase text-zinc-800 mb-4">MAIN ABOUT PAGE CONTENT</h3>
                             <div class="border rounded-2xl overflow-hidden shadow-sm">
+                                <label for="editor_about" class="sr-only">About page content</label>
                                 <textarea name="about_page_content" id="editor_about" data-cms-rich-text class="w-full min-h-[400px]">{{ old('about_page_content', $settings['about_page_content'] ?? '') }}</textarea>
                             </div>
                         </div>
@@ -489,11 +501,11 @@
                             <h3 class="text-xl font-black uppercase text-zinc-800 mb-2">Catalogue Header</h3>
                             <div class="space-y-6">
                                 <div>
-                                    <label class="premium-label">Main Heading</label>
-                                    <input type="text" name="courses_title" value="{{ old('courses_title', $settings['courses_title'] ?? 'Career Pathways') }}" class="premium-input">
+                                    <label for="cms_courses_title" class="premium-label">Main Heading</label>
+                                    <input id="cms_courses_title" type="text" name="courses_title" value="{{ old('courses_title', $settings['courses_title'] ?? 'Career Pathways') }}" class="premium-input">
                                 </div>
                                 <div>
-                                    <label class="premium-label">Sub-heading (Rich Text)</label>
+                                    <label for="editor_courses_subtitle" class="premium-label">Sub-heading (Rich Text)</label>
                                     <textarea name="courses_subtitle" id="editor_courses_subtitle" rows="3" data-cms-rich-text class="premium-input h-auto py-3">{{ old('courses_subtitle', $settings['courses_subtitle'] ?? '') }}</textarea>
                                 </div>
                             </div>
@@ -502,10 +514,14 @@
                             <div class="section-icon bg-orange-600"><i class="fa fa-award text-white"></i></div>
                             <h3 class="text-xl font-black uppercase text-zinc-800 mb-2">Course Highlights</h3>
                             <div class="space-y-4">
-                                <input type="text" name="career_highlight_1" value="{{ old('career_highlight_1', $settings['career_highlight_1'] ?? '') }}" class="premium-input h-10" placeholder="Highlight 1">
-                                <input type="text" name="career_highlight_2" value="{{ old('career_highlight_2', $settings['career_highlight_2'] ?? '') }}" class="premium-input h-10" placeholder="Highlight 2">
-                                <input type="text" name="career_highlight_3" value="{{ old('career_highlight_3', $settings['career_highlight_3'] ?? '') }}" class="premium-input h-10" placeholder="Highlight 3">
-                                <input type="text" name="career_highlight_4" value="{{ old('career_highlight_4', $settings['career_highlight_4'] ?? '') }}" class="premium-input h-10" placeholder="Highlight 4">
+                                <label for="cms_career_highlight_1" class="sr-only">Career highlight 1</label>
+                                <input id="cms_career_highlight_1" type="text" name="career_highlight_1" value="{{ old('career_highlight_1', $settings['career_highlight_1'] ?? '') }}" class="premium-input h-10" placeholder="Highlight 1">
+                                <label for="cms_career_highlight_2" class="sr-only">Career highlight 2</label>
+                                <input id="cms_career_highlight_2" type="text" name="career_highlight_2" value="{{ old('career_highlight_2', $settings['career_highlight_2'] ?? '') }}" class="premium-input h-10" placeholder="Highlight 2">
+                                <label for="cms_career_highlight_3" class="sr-only">Career highlight 3</label>
+                                <input id="cms_career_highlight_3" type="text" name="career_highlight_3" value="{{ old('career_highlight_3', $settings['career_highlight_3'] ?? '') }}" class="premium-input h-10" placeholder="Highlight 3">
+                                <label for="cms_career_highlight_4" class="sr-only">Career highlight 4</label>
+                                <input id="cms_career_highlight_4" type="text" name="career_highlight_4" value="{{ old('career_highlight_4', $settings['career_highlight_4'] ?? '') }}" class="premium-input h-10" placeholder="Highlight 4">
                             </div>
                         </div>
                         <div class="brand-card lg:col-span-2">
@@ -529,11 +545,13 @@
                                     'catalogue_final_description' => 'Final CTA Description',
                                 ] as $catalogueKey => $catalogueLabel)
                                     <div @class(['md:col-span-2' => str_contains($catalogueKey, 'description')])>
-                                        <label class="premium-label">{{ $catalogueLabel }}</label>
+                                        <span class="premium-label">{{ $catalogueLabel }}</span>
                                         @if(str_contains($catalogueKey, 'description'))
-                                            <textarea name="{{ $catalogueKey }}" rows="3" class="premium-input h-auto py-3">{{ old($catalogueKey, $settings[$catalogueKey] ?? '') }}</textarea>
+                                            <label for="cms_{{ $catalogueKey }}" class="sr-only">{{ \Illuminate\Support\Str::headline($catalogueKey) }}</label>
+                                            <textarea id="cms_{{ $catalogueKey }}" name="{{ $catalogueKey }}" rows="3" class="premium-input h-auto py-3">{{ old($catalogueKey, $settings[$catalogueKey] ?? '') }}</textarea>
                                         @else
-                                            <input type="text" name="{{ $catalogueKey }}" value="{{ old($catalogueKey, $settings[$catalogueKey] ?? '') }}" class="premium-input">
+                                            <label for="cms_{{ $catalogueKey }}" class="sr-only">{{ \Illuminate\Support\Str::headline($catalogueKey) }}</label>
+                                            <input id="cms_{{ $catalogueKey }}" type="text" name="{{ $catalogueKey }}" value="{{ old($catalogueKey, $settings[$catalogueKey] ?? '') }}" class="premium-input">
                                         @endif
                                     </div>
                                 @endforeach
@@ -549,11 +567,11 @@
                         <h3 class="text-xl font-black uppercase text-zinc-800 mb-6">Blog Header Content</h3>
                         <div class="space-y-6">
                             <div>
-                                <label class="premium-label">Main Title</label>
-                                <input type="text" name="blog_title" value="{{ old('blog_title', $settings['blog_title'] ?? 'Academy Blog') }}" class="premium-input h-12">
+                                <label for="cms_blog_title" class="premium-label">Main Title</label>
+                                <input id="cms_blog_title" type="text" name="blog_title" value="{{ old('blog_title', $settings['blog_title'] ?? 'Academy Blog') }}" class="premium-input h-12">
                             </div>
                             <div>
-                                <label class="premium-label">Sub-heading (Rich Text)</label>
+                                <label for="editor_blog_subtitle" class="premium-label">Sub-heading (Rich Text)</label>
                                 <textarea name="blog_subtitle" id="editor_blog_subtitle" rows="3" data-cms-rich-text class="premium-input h-auto py-3">{{ old('blog_subtitle', $settings['blog_subtitle'] ?? '') }}</textarea>
                             </div>
                         </div>
@@ -565,16 +583,17 @@
                     <div class="brand-card">
                         <h3 class="text-xl font-black uppercase text-zinc-800 mb-4">FAQ Page Header Content</h3>
                         <div class="border rounded-2xl overflow-hidden">
+                            <label for="editor_faq" class="sr-only">Faq page content</label>
                             <textarea name="faq_page_content" id="editor_faq" data-cms-rich-text class="w-full min-h-[300px]">{{ old('faq_page_content', $settings['faq_page_content'] ?? '') }}</textarea>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
                             <div>
-                                <label class="premium-label">Collapsed FAQ Button Text</label>
-                                <input type="text" name="faq_btn_text" value="{{ old('faq_btn_text', $settings['faq_btn_text'] ?? 'Show More FAQs') }}" class="premium-input" placeholder="Show More FAQs">
+                                <label for="cms_faq_btn_text" class="premium-label">Collapsed FAQ Button Text</label>
+                                <input id="cms_faq_btn_text" type="text" name="faq_btn_text" value="{{ old('faq_btn_text', $settings['faq_btn_text'] ?? 'Show More FAQs') }}" class="premium-input" placeholder="Show More FAQs">
                             </div>
                             <div>
-                                <label class="premium-label">Expanded FAQ Button Text</label>
-                                <input type="text" name="faq_btn_text_expanded" value="{{ old('faq_btn_text_expanded', $settings['faq_btn_text_expanded'] ?? 'Show Fewer FAQs') }}" class="premium-input" placeholder="Show Fewer FAQs">
+                                <label for="cms_faq_btn_text_expanded" class="premium-label">Expanded FAQ Button Text</label>
+                                <input id="cms_faq_btn_text_expanded" type="text" name="faq_btn_text_expanded" value="{{ old('faq_btn_text_expanded', $settings['faq_btn_text_expanded'] ?? 'Show Fewer FAQs') }}" class="premium-input" placeholder="Show Fewer FAQs">
                             </div>
                         </div>
                     </div>
@@ -586,23 +605,24 @@
                         <h3 class="text-xl font-black uppercase text-zinc-800 mb-4">Contact Page Introductory Text</h3>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                             <div>
-                                <label class="premium-label">Page Title</label>
-                                <input type="text" name="contact_header_title" value="{{ old('contact_header_title', $settings['contact_header_title'] ?? '') }}" class="premium-input">
+                                <label for="cms_contact_header_title" class="premium-label">Page Title</label>
+                                <input id="cms_contact_header_title" type="text" name="contact_header_title" value="{{ old('contact_header_title', $settings['contact_header_title'] ?? '') }}" class="premium-input">
                             </div>
                             <div>
-                                <label class="premium-label">Page Subtitle</label>
-                                <input type="text" name="contact_header_subtitle" value="{{ old('contact_header_subtitle', $settings['contact_header_subtitle'] ?? '') }}" class="premium-input">
+                                <label for="cms_contact_header_subtitle" class="premium-label">Page Subtitle</label>
+                                <input id="cms_contact_header_subtitle" type="text" name="contact_header_subtitle" value="{{ old('contact_header_subtitle', $settings['contact_header_subtitle'] ?? '') }}" class="premium-input">
                             </div>
                             <div>
-                                <label class="premium-label">Intro Title</label>
-                                <input type="text" name="contact_intro_title" value="{{ old('contact_intro_title', $settings['contact_intro_title'] ?? '') }}" class="premium-input">
+                                <label for="cms_contact_intro_title" class="premium-label">Intro Title</label>
+                                <input id="cms_contact_intro_title" type="text" name="contact_intro_title" value="{{ old('contact_intro_title', $settings['contact_intro_title'] ?? '') }}" class="premium-input">
                             </div>
                             <div>
-                                <label class="premium-label">Form Title</label>
-                                <input type="text" name="contact_form_title" value="{{ old('contact_form_title', $settings['contact_form_title'] ?? '') }}" class="premium-input">
+                                <label for="cms_contact_form_title" class="premium-label">Form Title</label>
+                                <input id="cms_contact_form_title" type="text" name="contact_form_title" value="{{ old('contact_form_title', $settings['contact_form_title'] ?? '') }}" class="premium-input">
                             </div>
                         </div>
                         <div class="border rounded-2xl overflow-hidden">
+                            <label for="editor_contact" class="sr-only">Contact page content</label>
                             <textarea name="contact_page_content" id="editor_contact" data-cms-rich-text class="w-full min-h-[300px]">{{ old('contact_page_content', $settings['contact_page_content'] ?? '') }}</textarea>
                         </div>
                         <div class="mt-8 border-t border-zinc-100 pt-8">
@@ -610,18 +630,18 @@
                             <p class="text-xs text-zinc-500 mb-5">These messages are shown after successful contact, newsletter, and Course Help submissions.</p>
                             <div class="grid grid-cols-1 gap-5">
                                 <div>
-                                    <label class="premium-label">Contact Form Success Message</label>
-                                    <textarea name="contact_success_message" rows="2" maxlength="500" class="premium-input h-auto py-3">{{ old('contact_success_message', $settings['contact_success_message'] ?? '') }}</textarea>
+                                    <label for="cms_contact_success_message" class="premium-label">Contact Form Success Message</label>
+                                    <textarea id="cms_contact_success_message" name="contact_success_message" rows="2" maxlength="500" class="premium-input h-auto py-3">{{ old('contact_success_message', $settings['contact_success_message'] ?? '') }}</textarea>
                                     @error('contact_success_message') <p class="text-xs text-red-600 mt-2">{{ $message }}</p> @enderror
                                 </div>
                                 <div>
-                                    <label class="premium-label">Newsletter Success Message</label>
-                                    <textarea name="newsletter_success_message" rows="2" maxlength="500" class="premium-input h-auto py-3">{{ old('newsletter_success_message', $settings['newsletter_success_message'] ?? '') }}</textarea>
+                                    <label for="cms_newsletter_success_message" class="premium-label">Newsletter Success Message</label>
+                                    <textarea id="cms_newsletter_success_message" name="newsletter_success_message" rows="2" maxlength="500" class="premium-input h-auto py-3">{{ old('newsletter_success_message', $settings['newsletter_success_message'] ?? '') }}</textarea>
                                     @error('newsletter_success_message') <p class="text-xs text-red-600 mt-2">{{ $message }}</p> @enderror
                                 </div>
                                 <div>
-                                    <label class="premium-label">Course Help Success Message</label>
-                                    <textarea name="enroll_success_message" rows="2" maxlength="500" class="premium-input h-auto py-3">{{ old('enroll_success_message', $settings['enroll_success_message'] ?? '') }}</textarea>
+                                    <label for="cms_enroll_success_message" class="premium-label">Course Help Success Message</label>
+                                    <textarea id="cms_enroll_success_message" name="enroll_success_message" rows="2" maxlength="500" class="premium-input h-auto py-3">{{ old('enroll_success_message', $settings['enroll_success_message'] ?? '') }}</textarea>
                                     @error('enroll_success_message') <p class="text-xs text-red-600 mt-2">{{ $message }}</p> @enderror
                                 </div>
                             </div>
@@ -634,6 +654,7 @@
                     <div class="brand-card">
                         <h3 class="text-xl font-black uppercase text-zinc-800 mb-4">Privacy Policy</h3>
                         <div class="border rounded-2xl overflow-hidden">
+                            <label for="editor_privacy" class="sr-only">Privacy policy content</label>
                             <textarea name="privacy_policy_content" id="editor_privacy" data-cms-rich-text class="w-full min-h-[400px]">{{ old('privacy_policy_content', $settings['privacy_policy_content'] ?? '') }}</textarea>
                         </div>
                     </div>
@@ -644,6 +665,7 @@
                     <div class="brand-card">
                         <h3 class="text-xl font-black uppercase text-zinc-800 mb-4">Terms & Conditions</h3>
                         <div class="border rounded-2xl overflow-hidden">
+                            <label for="editor_terms" class="sr-only">Terms and conditions content</label>
                             <textarea name="terms_and_conditions_content" id="editor_terms" data-cms-rich-text class="w-full min-h-[400px]">{{ old('terms_and_conditions_content', $settings['terms_and_conditions_content'] ?? '') }}</textarea>
                         </div>
                     </div>
@@ -662,46 +684,46 @@
                         <h3 class="text-xl font-black uppercase text-zinc-800 mb-2">Connect Hub</h3>
                         <div class="space-y-5">
                             <div>
-                                <label class="premium-label">WhatsApp Hotline</label>
-                                <input type="text" name="whatsapp_number" value="{{ old('whatsapp_number', $settings['whatsapp_number'] ?? '') }}" class="premium-input" placeholder="e.g. 9779856...">
+                                <label for="cms_whatsapp_number" class="premium-label">WhatsApp Hotline</label>
+                                <input id="cms_whatsapp_number" type="text" name="whatsapp_number" value="{{ old('whatsapp_number', $settings['whatsapp_number'] ?? '') }}" class="premium-input" placeholder="e.g. 9779856...">
                             </div>
                             <div class="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label class="premium-label">Academy Email <span class="text-[10px] font-bold text-brand-gold uppercase tracking-wider">(Canonical)</span></label>
-                                    <input type="email" name="site_email" value="{{ old('site_email', $settings['site_email'] ?? config('goldeneye.official_email', 'contact@goldeneye.edu.np')) }}" class="premium-input bg-zinc-100 text-zinc-500 cursor-not-allowed select-none" readonly title="Canonical official email managed in application configuration">
+                                    <label for="cms_site_email" class="premium-label">Academy Email <span class="text-[10px] font-bold text-brand-gold uppercase tracking-wider">(Canonical)</span></label>
+                                    <input id="cms_site_email" type="email" name="site_email" value="{{ old('site_email', $settings['site_email'] ?? config('goldeneye.official_email', 'contact@goldeneye.edu.np')) }}" class="premium-input bg-zinc-100 text-zinc-500 cursor-not-allowed select-none" readonly title="Canonical official email managed in application configuration">
                                     <p class="text-[10px] text-zinc-400 mt-1">Managed canonically in application configuration (contact@goldeneye.edu.np).</p>
                                 </div>
                                 <div>
-                                    <label class="premium-label">Phone Number</label>
-                                    <input type="text" name="site_phone" value="{{ old('site_phone', $settings['site_phone'] ?? '') }}" class="premium-input" placeholder="e.g. +977 1 4XXXXXX">
+                                    <label for="cms_site_phone" class="premium-label">Phone Number</label>
+                                    <input id="cms_site_phone" type="text" name="site_phone" value="{{ old('site_phone', $settings['site_phone'] ?? '') }}" class="premium-input" placeholder="e.g. +977 1 4XXXXXX">
                                 </div>
                             </div>
                             <div>
-                                <label class="premium-label">Physical Address</label>
-                                <input type="text" name="site_address" value="{{ old('site_address', $settings['site_address'] ?? '') }}" class="premium-input" placeholder="e.g. Putalisadak, Kathmandu">
+                                <label for="cms_site_address" class="premium-label">Physical Address</label>
+                                <input id="cms_site_address" type="text" name="site_address" value="{{ old('site_address', $settings['site_address'] ?? '') }}" class="premium-input" placeholder="e.g. Putalisadak, Kathmandu">
                             </div>
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 @if($isAdmin)
                                 <div>
-                                    <label class="premium-label">Opening Hours</label>
-                                    <input type="text" name="opening_hours" value="{{ old('opening_hours', $settings['opening_hours'] ?? '') }}" class="premium-input" placeholder="e.g. Sun-Fri, 7AM-6PM">
+                                    <label for="cms_opening_hours" class="premium-label">Opening Hours</label>
+                                    <input id="cms_opening_hours" type="text" name="opening_hours" value="{{ old('opening_hours', $settings['opening_hours'] ?? '') }}" class="premium-input" placeholder="e.g. Sun-Fri, 7AM-6PM">
                                 </div>
                                 <div>
-                                    <label class="premium-label">Geo Latitude</label>
-                                    <input type="text" name="geo_latitude" value="{{ old('geo_latitude', $settings['geo_latitude'] ?? '') }}" class="premium-input text-xs" placeholder="e.g. 28.2163">
+                                    <label for="cms_geo_latitude" class="premium-label">Geo Latitude</label>
+                                    <input id="cms_geo_latitude" type="text" name="geo_latitude" value="{{ old('geo_latitude', $settings['geo_latitude'] ?? '') }}" class="premium-input text-xs" placeholder="e.g. 28.2163">
                                 </div>
                                 <div>
-                                    <label class="premium-label">Geo Longitude</label>
-                                    <input type="text" name="geo_longitude" value="{{ old('geo_longitude', $settings['geo_longitude'] ?? '') }}" class="premium-input text-xs" placeholder="e.g. 83.9823">
+                                    <label for="cms_geo_longitude" class="premium-label">Geo Longitude</label>
+                                    <input id="cms_geo_longitude" type="text" name="geo_longitude" value="{{ old('geo_longitude', $settings['geo_longitude'] ?? '') }}" class="premium-input text-xs" placeholder="e.g. 83.9823">
                                 </div>
                                 <div>
-                                    <label class="premium-label">Maps Embed URL (src only)</label>
-                                    <input type="text" name="google_maps_embed" value="{{ old('google_maps_embed', $settings['google_maps_embed'] ?? '') }}" class="premium-input" placeholder="https://google.com/maps/embed?...">
+                                    <label for="cms_google_maps_embed" class="premium-label">Maps Embed URL (src only)</label>
+                                    <input id="cms_google_maps_embed" type="text" name="google_maps_embed" value="{{ old('google_maps_embed', $settings['google_maps_embed'] ?? '') }}" class="premium-input" placeholder="https://google.com/maps/embed?...">
                                 </div>
                                 @else
                                 <div class="col-span-2">
-                                    <label class="premium-label">Opening Hours</label>
-                                    <input type="text" name="opening_hours" value="{{ old('opening_hours', $settings['opening_hours'] ?? '') }}" class="premium-input" placeholder="e.g. Sun-Fri, 7AM-6PM">
+                                    <label for="cms_opening_hours" class="premium-label">Opening Hours</label>
+                                    <input id="cms_opening_hours" type="text" name="opening_hours" value="{{ old('opening_hours', $settings['opening_hours'] ?? '') }}" class="premium-input" placeholder="e.g. Sun-Fri, 7AM-6PM">
                                 </div>
                                 @endif
                             </div>
@@ -714,24 +736,24 @@
                         <div class="space-y-6">
                             @if($isAdmin)
                             <div>
-                                <label class="premium-label text-blue-600">Google Analytics ID</label>
-                                <input type="text" name="google_analytics_id" value="{{ old('google_analytics_id', $settings['google_analytics_id'] ?? '') }}" class="premium-input bg-zinc-50 border-dashed" placeholder="G-XXXXXXXXXX">
+                                <label for="cms_google_analytics_id" class="premium-label text-blue-600">Google Analytics ID</label>
+                                <input id="cms_google_analytics_id" type="text" name="google_analytics_id" value="{{ old('google_analytics_id', $settings['google_analytics_id'] ?? '') }}" class="premium-input bg-zinc-50 border-dashed" placeholder="G-XXXXXXXXXX">
                             </div>
                             @endif
                             <div>
-                                <label class="premium-label">Meta Keywords</label>
+                                <label for="meta_keywords" class="premium-label">Meta Keywords</label>
                                 <textarea name="meta_keywords" id="meta_keywords" rows="2" class="premium-input h-auto py-3">{{ old('meta_keywords', $settings['meta_keywords'] ?? '') }}</textarea>
                             </div>
                             <div>
-                                <label class="premium-label">Meta Description</label>
+                                <label for="meta_description" class="premium-label">Meta Description</label>
                                 <textarea name="meta_description" id="meta_description" rows="3" class="premium-input h-auto py-3">{{ old('meta_description', $settings['meta_description'] ?? '') }}</textarea>
                             </div>
                             <div>
-                                <label class="premium-label">Footer Newsletter Description</label>
-                                <input type="text" name="footer_newsletter_desc" value="{{ old('footer_newsletter_desc', $settings['footer_newsletter_desc'] ?? '') }}" class="premium-input" placeholder="e.g. Sign up for career insights...">
+                                <label for="cms_footer_newsletter_desc" class="premium-label">Footer Newsletter Description</label>
+                                <input id="cms_footer_newsletter_desc" type="text" name="footer_newsletter_desc" value="{{ old('footer_newsletter_desc', $settings['footer_newsletter_desc'] ?? '') }}" class="premium-input" placeholder="e.g. Sign up for career insights...">
                             </div>
                             <div>
-                                <label class="premium-label">Footer Bio / Summary (Rich Text)</label>
+                                <label for="editor_footer_bio" class="premium-label">Footer Bio / Summary (Rich Text)</label>
                                 <textarea name="footer_about_text" id="editor_footer_bio" rows="3" data-cms-rich-text class="premium-input h-auto py-3">{{ old('footer_about_text', $settings['footer_about_text'] ?? '') }}</textarea>
                             </div>
                         </div>
@@ -743,7 +765,8 @@
                             @foreach(['facebook', 'instagram', 'linkedin', 'youtube', 'tiktok'] as $plat)
                                 <div class="flex items-center gap-4">
                                     <div class="w-10 h-10 rounded-lg bg-zinc-100 flex items-center justify-center shrink-0"><i class="fab fa-{{ $plat }}"></i></div>
-                                    <input type="url" name="{{ $plat }}_url" value="{{ old($plat.'_url', $settings[$plat.'_url'] ?? '') }}" class="premium-input" placeholder="{{ ucfirst($plat) }} URL">
+                                    <label for="cms_{{ $plat }}_url" class="sr-only">{{ ucfirst($plat) }} URL</label>
+                                    <input id="cms_{{ $plat }}_url" type="url" name="{{ $plat }}_url" value="{{ old($plat.'_url', $settings[$plat.'_url'] ?? '') }}" class="premium-input" placeholder="{{ ucfirst($plat) }} URL">
                                 </div>
                             @endforeach
                         </div>
@@ -755,18 +778,20 @@
                         <p class="text-sm text-zinc-500 mb-8">Add a verified Google Business Profile link or a review screenshot so public trust sections can show external proof without fake rating claims.</p>
                         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                             <div>
-                                <label class="premium-label">Google Business Profile URL</label>
-                                <input type="url" name="google_business_profile_url" value="{{ old('google_business_profile_url', $settings['google_business_profile_url'] ?? '') }}" class="premium-input" placeholder="https://g.page/r/...">
+                                <label for="cms_google_business_profile_url" class="premium-label">Google Business Profile URL</label>
+                                <input id="cms_google_business_profile_url" type="url" name="google_business_profile_url" value="{{ old('google_business_profile_url', $settings['google_business_profile_url'] ?? '') }}" class="premium-input" placeholder="https://g.page/r/...">
                             </div>
                             <div>
-                                <label class="premium-label">Review Screenshot Path</label>
+                                <span class="premium-label">Review Screenshot Path</span>
                                 <div class="flex gap-2">
+                                    <label for="input_external_review_screenshot" class="sr-only">External review screenshot path</label>
                                     <input type="text" name="external_review_screenshot_path" id="input_external_review_screenshot" value="{{ old('external_review_screenshot_path', \App\Support\BrandingPresentation::selectionValue($settings['external_review_screenshot'] ?? '')) }}" class="premium-input flex-1" placeholder="site/img/reviews/google-review.png">
                                     <button type="button" onclick="openPicker('input_external_review_screenshot')" class="bg-zinc-800 text-[#C5A059] px-4 rounded-xl text-[9px] font-black uppercase hover:bg-[#C5A059] hover:text-white transition-all whitespace-nowrap">
                                         <i class="fa fa-images"></i>
                                     </button>
                                 </div>
-                                <input type="file" name="external_review_screenshot" class="text-xs mt-3">
+                                <label for="cms_external_review_screenshot" class="sr-only">External review screenshot</label>
+                                <input id="cms_external_review_screenshot" type="file" name="external_review_screenshot" class="text-xs mt-3">
                                 @error('external_review_screenshot_path') <p class="text-xs text-red-600 mt-2">{{ $message }}</p> @enderror
                                 @if(filled($settings['external_review_screenshot'] ?? null))
                                     <label class="inline-flex items-center gap-2 text-xs font-bold text-red-700 mt-3">
@@ -776,8 +801,8 @@
                                 @endif
                             </div>
                             <div class="lg:col-span-2">
-                                <label class="premium-label">Public Review Proof Note</label>
-                                <textarea name="external_review_proof_note" rows="3" class="premium-input h-auto py-3" placeholder="Explain how students or parents can verify reviews.">{{ old('external_review_proof_note', $settings['external_review_proof_note'] ?? '') }}</textarea>
+                                <label for="cms_external_review_proof_note" class="premium-label">Public Review Proof Note</label>
+                                <textarea id="cms_external_review_proof_note" name="external_review_proof_note" rows="3" class="premium-input h-auto py-3" placeholder="Explain how students or parents can verify reviews.">{{ old('external_review_proof_note', $settings['external_review_proof_note'] ?? '') }}</textarea>
                             </div>
                         </div>
                     </div>
@@ -810,22 +835,24 @@
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-10">
                         <div class="space-y-6">
                             <div>
-                                <label class="premium-label">Visibility Status</label>
-                                <select name="popup_status" class="premium-input font-black uppercase">
+                                <label for="cms_popup_status" class="premium-label">Visibility Status</label>
+                                <select id="cms_popup_status" name="popup_status" class="premium-input font-black uppercase">
                                     <option value="active" @selected(old('popup_status', $settings['popup_status'] ?? '') === 'active')>ACTIVE</option>
                                     <option value="inactive" @selected(old('popup_status', $settings['popup_status'] ?? '') === 'inactive')>HIDDEN</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="premium-label">Graphic Asset</label>
+                                <span class="premium-label">Graphic Asset</span>
                                 <div class="aspect-square bg-white rounded-2xl border-4 border-white shadow-sm overflow-hidden mb-4">
                                     <img src="{{ \App\Support\BrandingPresentation::url($settings['popup_image'] ?? null, 'site/img/carousel-1.png') }}" class="w-full h-full object-cover">
                                 </div>
                                 <div class="flex gap-2">
+                                    <label for="input_popup_image" class="sr-only">Popup image path</label>
                                     <input type="text" name="popup_image_path" id="input_popup_image" value="{{ old('popup_image_path', \App\Support\BrandingPresentation::selectionValue($settings['popup_image'] ?? '')) }}" class="premium-input h-10 text-xs flex-1">
                                     <button type="button" onclick="openPicker('input_popup_image')" class="bg-zinc-800 text-[#C5A059] px-3 rounded-xl text-[9px] font-black uppercase">Pick</button>
                                 </div>
-                                <input type="file" name="popup_image" accept="image/*" class="text-xs mt-3">
+                                <label for="cms_popup_image" class="sr-only">Popup image</label>
+                                <input id="cms_popup_image" type="file" name="popup_image" accept="image/*" class="text-xs mt-3">
                                 @error('popup_image_path') <p class="text-xs text-red-600 mt-2">{{ $message }}</p> @enderror
                                 @if(filled($settings['popup_image'] ?? null))
                                     <label class="inline-flex items-center gap-2 text-xs font-bold text-red-700 mt-3">
@@ -839,30 +866,30 @@
                         <div class="md:col-span-2 space-y-6">
                             <div class="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label class="premium-label">Notice Title</label>
-                                    <input type="text" name="popup_title" value="{{ old('popup_title', $settings['popup_title'] ?? '') }}" class="premium-input">
+                                    <label for="cms_popup_title" class="premium-label">Notice Title</label>
+                                    <input id="cms_popup_title" type="text" name="popup_title" value="{{ old('popup_title', $settings['popup_title'] ?? '') }}" class="premium-input">
                                 </div>
                                 <div>
-                                    <label class="premium-label">Button Text</label>
-                                    <input type="text" name="popup_button_text" value="{{ old('popup_button_text', $settings['popup_button_text'] ?? '') }}" class="premium-input">
+                                    <label for="cms_popup_button_text" class="premium-label">Button Text</label>
+                                    <input id="cms_popup_button_text" type="text" name="popup_button_text" value="{{ old('popup_button_text', $settings['popup_button_text'] ?? '') }}" class="premium-input">
                                 </div>
                             </div>
                             <div>
-                                <label class="premium-label">Link</label>
-                                <input type="text" name="popup_register_link" value="{{ old('popup_register_link', $settings['popup_register_link'] ?? '') }}" class="premium-input">
+                                <label for="cms_popup_register_link" class="premium-label">Link</label>
+                                <input id="cms_popup_register_link" type="text" name="popup_register_link" value="{{ old('popup_register_link', $settings['popup_register_link'] ?? '') }}" class="premium-input">
                             </div>
                             <div>
-                                <label class="premium-label">Subtitle (Marketing Copy)</label>
-                                <textarea name="popup_subtitle" rows="3" class="premium-input h-auto py-3">{{ old('popup_subtitle', $settings['popup_subtitle'] ?? '') }}</textarea>
+                                <label for="cms_popup_subtitle" class="premium-label">Subtitle (Marketing Copy)</label>
+                                <textarea id="cms_popup_subtitle" name="popup_subtitle" rows="3" class="premium-input h-auto py-3">{{ old('popup_subtitle', $settings['popup_subtitle'] ?? '') }}</textarea>
                             </div>
                             <div class="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label class="premium-label">Notice Badge</label>
-                                    <input type="text" name="notice_badge_text" value="{{ old('notice_badge_text', $settings['notice_badge_text'] ?? 'Important Intake') }}" class="premium-input h-10">
+                                    <label for="cms_notice_badge_text" class="premium-label">Notice Badge</label>
+                                    <input id="cms_notice_badge_text" type="text" name="notice_badge_text" value="{{ old('notice_badge_text', $settings['notice_badge_text'] ?? 'Important Intake') }}" class="premium-input h-10">
                                 </div>
                                 <div>
-                                    <label class="premium-label">Dismiss Label</label>
-                                    <input type="text" name="notice_dismiss_text" value="{{ old('notice_dismiss_text', $settings['notice_dismiss_text'] ?? 'Dismiss') }}" class="premium-input h-10">
+                                    <label for="cms_notice_dismiss_text" class="premium-label">Dismiss Label</label>
+                                    <input id="cms_notice_dismiss_text" type="text" name="notice_dismiss_text" value="{{ old('notice_dismiss_text', $settings['notice_dismiss_text'] ?? 'Dismiss') }}" class="premium-input h-10">
                                 </div>
                             </div>
                         </div>
@@ -872,9 +899,12 @@
                         <div>
                             <h4 class="text-xs font-black uppercase text-orange-900 mb-6">Sticky Conversion Bar</h4>
                             <div class="space-y-4">
-                                <input type="text" name="sticky_cta_badge" value="{{ old('sticky_cta_badge', $settings['sticky_cta_badge'] ?? '') }}" class="premium-input" placeholder="Badge (e.g. New Intake)">
-                                <input type="text" name="sticky_cta_text" value="{{ old('sticky_cta_text', $settings['sticky_cta_text'] ?? '') }}" class="premium-input" placeholder="Button Text">
-                                <input type="text" name="sticky_cta_desc" value="{{ old('sticky_cta_desc', $settings['sticky_cta_desc'] ?? '') }}" class="premium-input" placeholder="Brief Description">
+                                <label for="cms_sticky_cta_badge" class="sr-only">Sticky cta badge</label>
+                                <input id="cms_sticky_cta_badge" type="text" name="sticky_cta_badge" value="{{ old('sticky_cta_badge', $settings['sticky_cta_badge'] ?? '') }}" class="premium-input" placeholder="Badge (e.g. New Intake)">
+                                <label for="cms_sticky_cta_text" class="sr-only">Sticky cta text</label>
+                                <input id="cms_sticky_cta_text" type="text" name="sticky_cta_text" value="{{ old('sticky_cta_text', $settings['sticky_cta_text'] ?? '') }}" class="premium-input" placeholder="Button Text">
+                                <label for="cms_sticky_cta_desc" class="sr-only">Sticky cta desc</label>
+                                <input id="cms_sticky_cta_desc" type="text" name="sticky_cta_desc" value="{{ old('sticky_cta_desc', $settings['sticky_cta_desc'] ?? '') }}" class="premium-input" placeholder="Brief Description">
                             </div>
                         </div>
                         @if($isAdmin)
@@ -899,8 +929,8 @@
                         <div>
                             <h4 class="text-xs font-black uppercase text-orange-900 mb-6">System Constraints</h4>
                             <div class="space-y-4">
-                                <label class="premium-label">Global Image Upload Limit (KB)</label>
-                                <input type="number" name="image_size_limit" value="{{ old('image_size_limit', $settings['image_size_limit'] ?? '2048') }}" class="premium-input text-xs" placeholder="Default: 2048">
+                                <label for="cms_image_size_limit" class="premium-label">Global Image Upload Limit (KB)</label>
+                                <input id="cms_image_size_limit" type="number" name="image_size_limit" value="{{ old('image_size_limit', $settings['image_size_limit'] ?? '2048') }}" class="premium-input text-xs" placeholder="Default: 2048">
                                 <p class="helper-text">Applies to all modules (Courses, Blog, etc.). Recommended: 1024-2048 KB.</p>
                             </div>
                         </div>
@@ -925,7 +955,7 @@
                        <p class="text-sm text-zinc-400 font-medium">Select or manage assets for your branding fields.</p>
                        <div class="mt-4 relative max-w-md">
                            <i class="fa fa-search absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"></i>
-                           <input type="text" id="vaultSearch" onkeyup="filterVault()" placeholder="Filter assets..." class="w-full bg-zinc-800 border-zinc-700 rounded-xl py-3 pl-12 text-xs text-white">
+                           <input type="text" id="vaultSearch" aria-label="Filter media library images" onkeyup="filterVault()" placeholder="Filter assets..." class="w-full bg-zinc-800 border-zinc-700 rounded-xl py-3 pl-12 text-xs text-white">
                        </div>
                     </div>
                     <div class="flex items-center gap-4">
@@ -934,9 +964,9 @@
                                 <i class="fa fa-broom mr-2"></i> {{ config('goldeneye.phase_iv_media_vault') ? 'Remove unused library images' : 'Permanently Delete Unused' }}
                             </button>
                         @endif
-                        <label class="cursor-pointer bg-[#C5A059] text-[#050C1C] px-10 py-4 rounded-2xl font-black uppercase text-xs hover:bg-white transition-all flex items-center gap-3 shadow-xl">
+                        <label class="cursor-pointer bg-[#C5A059] text-[#050C1C] px-10 py-4 rounded-2xl font-black uppercase text-xs hover:bg-white transition-all flex items-center gap-3 shadow-xl focus-within:ring-2 focus-within:ring-brand-gold focus-within:ring-offset-2">
                             <i class="fa fa-cloud-upload-alt text-lg"></i> Upload
-                            <input form="brandingAssetUploadForm" type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" onchange="document.getElementById('brandingAssetUploadForm').requestSubmit()">
+                            <input form="brandingAssetUploadForm" type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only" onchange="document.getElementById('brandingAssetUploadForm').requestSubmit()">
                         </label>
                     </div>
                 </div>
@@ -945,7 +975,8 @@
                     <div id="vaultReplacePanel" class="hidden rounded-2xl border border-amber-200 bg-amber-50 p-5 space-y-3">
                         <p id="vaultReplaceDescription" class="text-sm font-bold text-zinc-800"></p>
                         <p class="text-xs text-zinc-600">Replace the matching primary images across the listed website sections. Embedded images and existing held copies stay unchanged.</p>
-                        <input form="brandingVaultReplaceForm" type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" required>
+                        <label for="cms_image" class="sr-only">Replacement image</label>
+                        <input id="cms_image" form="brandingVaultReplaceForm" type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" required>
                         <button form="brandingVaultReplaceForm" type="submit" class="rounded-xl bg-zinc-900 px-5 py-3 text-xs font-bold text-white">Confirm replacement</button>
                     </div>
                 @endif

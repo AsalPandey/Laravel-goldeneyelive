@@ -1,4 +1,16 @@
 <x-layouts::app :title="__('SEO & AI Authority Center')">
+    @php
+        $seoFieldValue = static function (string $key, string $fallback = '') use ($settings): string {
+            $stored = $settings[$key] ?? $fallback;
+            $value = old($key, $stored);
+
+            if (is_string($value) || is_int($value) || is_float($value) || $value === null) {
+                return (string) $value;
+            }
+
+            return is_string($stored) || is_int($stored) || is_float($stored) ? (string) $stored : $fallback;
+        };
+    @endphp
     <style>
         .seo-card {
             background: #fff;
@@ -57,18 +69,18 @@
 
                     <div class="space-y-6">
                         <div>
-                            <label class="premium-label">Global Meta Title</label>
-                            <input type="text" name="meta_title" value="{{ old('meta_title', $settings['meta_title'] ?? '') }}" class="premium-input @error('meta_title') border-rose-500 @enderror" placeholder="Golden Eye Academy | Courses and Classes in Pokhara">
+                            <label for="cms_meta_title" class="premium-label">Global Meta Title</label>
+                            <input id="cms_meta_title" type="text" name="meta_title" value="{{ $seoFieldValue('meta_title', '') }}" class="premium-input @error('meta_title') border-rose-500 @enderror" placeholder="Golden Eye Academy | Courses and Classes in Pokhara">
                             @error('meta_title') <p class="text-rose-500 text-[10px] mt-1 font-bold uppercase">{{ $message }}</p> @enderror
                         </div>
                         <div>
-                            <label class="premium-label">Global Meta Description</label>
-                            <textarea name="meta_description" rows="3" class="premium-input @error('meta_description') border-rose-500 @enderror">{{ old('meta_description', $settings['meta_description'] ?? '') }}</textarea>
+                            <label for="cms_meta_description" class="premium-label">Global Meta Description</label>
+                            <textarea id="cms_meta_description" name="meta_description" rows="3" class="premium-input @error('meta_description') border-rose-500 @enderror">{{ $seoFieldValue('meta_description', '') }}</textarea>
                             @error('meta_description') <p class="text-rose-500 text-[10px] mt-1 font-bold uppercase">{{ $message }}</p> @enderror
                         </div>
                         <div>
-                            <label class="premium-label">Global Keywords (Comma Separated)</label>
-                            <input type="text" name="meta_keywords" value="{{ old('meta_keywords', $settings['meta_keywords'] ?? '') }}" class="premium-input" placeholder="academy pokhara, web development classes, ielts pokhara">
+                            <label for="cms_meta_keywords" class="premium-label">Global Keywords (Comma Separated)</label>
+                            <input id="cms_meta_keywords" type="text" name="meta_keywords" value="{{ $seoFieldValue('meta_keywords', '') }}" class="premium-input" placeholder="academy pokhara, web development classes, ielts pokhara">
                         </div>
                     </div>
                 </div>
@@ -85,8 +97,8 @@
 
                     <div class="space-y-6">
                         <div>
-                            <label class="premium-label">Global AI/AEO Brief</label>
-                            <textarea name="aeo_summary" rows="4" class="premium-input" placeholder="Golden Eye Academy in Pokhara provides IELTS/PTE, language, computer, office, web development, and IT classes.">{{ old('aeo_summary', $settings['aeo_summary'] ?? '') }}</textarea>
+                            <label for="cms_aeo_summary" class="premium-label">Global AI/AEO Brief</label>
+                            <textarea id="cms_aeo_summary" name="aeo_summary" rows="4" class="premium-input" placeholder="Golden Eye Academy in Pokhara provides IELTS/PTE, language, computer, office, web development, and IT classes.">{{ $seoFieldValue('aeo_summary', '') }}</textarea>
                         </div>
                         <div class="rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-xs text-indigo-900">
                             Structured data is generated from verified CMS fields. Speakable markup and raw JSON-LD are intentionally not exposed.
@@ -106,12 +118,12 @@
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
-                            <label class="premium-label">Google Search Console ID</label>
-                            <input type="text" name="google_search_console_id" value="{{ old('google_search_console_id', $settings['google_search_console_id'] ?? '') }}" class="premium-input" placeholder="ID from meta tag">
+                            <label for="cms_google_search_console_id" class="premium-label">Google Search Console ID</label>
+                            <input id="cms_google_search_console_id" type="text" name="google_search_console_id" value="{{ $seoFieldValue('google_search_console_id', '') }}" class="premium-input" placeholder="ID from meta tag">
                         </div>
                         <div>
-                            <label class="premium-label">Bing Webmaster ID</label>
-                            <input type="text" name="bing_webmaster_id" value="{{ old('bing_webmaster_id', $settings['bing_webmaster_id'] ?? '') }}" class="premium-input" placeholder="ID from meta tag">
+                            <label for="cms_bing_webmaster_id" class="premium-label">Bing Webmaster ID</label>
+                            <input id="cms_bing_webmaster_id" type="text" name="bing_webmaster_id" value="{{ $seoFieldValue('bing_webmaster_id', '') }}" class="premium-input" placeholder="ID from meta tag">
                         </div>
                     </div>
                 </div>
@@ -126,7 +138,7 @@
                     </div>
 
                     <div>
-                        <label class="premium-label">Current robots.txt policy</label>
+                        <span class="premium-label">Current robots.txt policy</span>
                         <pre class="premium-input h-auto min-h-48 whitespace-pre-wrap p-4 font-mono text-xs">{{ \App\Http\Controllers\Site\RobotsController::policy() }}</pre>
                         <p class="mt-2 text-[10px] italic text-zinc-400">This policy is application-owned and cannot be replaced with arbitrary CMS directives.</p>
                     </div>
@@ -144,25 +156,25 @@
 
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
                         <div>
-                            <label class="premium-label">Institution Name</label>
-                            <input type="text" name="site_name" value="{{ old('site_name', $settings['site_name'] ?? 'Golden Eye') }}" class="premium-input">
+                            <label for="cms_site_name" class="premium-label">Institution Name</label>
+                            <input id="cms_site_name" type="text" name="site_name" value="{{ $seoFieldValue('site_name', 'Golden Eye') }}" class="premium-input">
                         </div>
                         <div>
-                            <label class="premium-label">Brand Suffix</label>
-                            <input type="text" name="site_name_suffix" value="{{ old('site_name_suffix', $settings['site_name_suffix'] ?? 'Academy') }}" class="premium-input">
+                            <label for="cms_site_name_suffix" class="premium-label">Brand Suffix</label>
+                            <input id="cms_site_name_suffix" type="text" name="site_name_suffix" value="{{ $seoFieldValue('site_name_suffix', 'Academy') }}" class="premium-input">
                         </div>
                         <div>
-                            <label class="premium-label">Established Year</label>
-                            <input type="number" name="founding_year" value="{{ old('founding_year', $settings['founding_year'] ?? '') }}" min="1900" max="{{ now()->year }}" class="premium-input @error('founding_year') border-rose-500 @enderror" placeholder="2008">
+                            <label for="cms_founding_year" class="premium-label">Established Year</label>
+                            <input id="cms_founding_year" type="number" name="founding_year" value="{{ $seoFieldValue('founding_year', '') }}" min="1900" max="{{ now()->year }}" class="premium-input @error('founding_year') border-rose-500 @enderror" placeholder="2008">
                             @error('founding_year') <p class="text-rose-500 text-[10px] mt-1 font-bold uppercase">{{ $message }}</p> @enderror
                         </div>
                         <div>
-                            <label class="premium-label">Geo Latitude</label>
-                            <input type="text" name="geo_latitude" value="{{ old('geo_latitude', $settings['geo_latitude'] ?? '') }}" class="premium-input">
+                            <label for="cms_geo_latitude" class="premium-label">Geo Latitude</label>
+                            <input id="cms_geo_latitude" type="text" name="geo_latitude" value="{{ $seoFieldValue('geo_latitude', '') }}" class="premium-input">
                         </div>
                         <div>
-                            <label class="premium-label">Geo Longitude</label>
-                            <input type="text" name="geo_longitude" value="{{ old('geo_longitude', $settings['geo_longitude'] ?? '') }}" class="premium-input">
+                            <label for="cms_geo_longitude" class="premium-label">Geo Longitude</label>
+                            <input id="cms_geo_longitude" type="text" name="geo_longitude" value="{{ $seoFieldValue('geo_longitude', '') }}" class="premium-input">
                         </div>
                     </div>
                 </div>

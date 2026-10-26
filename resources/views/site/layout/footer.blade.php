@@ -75,7 +75,7 @@
                         @csrf
                         <div class="d-flex flex-column flex-sm-row gap-2 mx-auto mb-3" style="max-width: 420px;">
                             <label class="visually-hidden" for="newsletter_email">Email address for academy updates</label>
-                            <input class="form-control border-0 flex-grow-1 py-3 px-3 bg-white text-brand-dark rounded-lg extra-small {{ $newsletterEmailError ? 'is-invalid' : '' }}" type="email" name="email" id="newsletter_email" placeholder="Your Email Address" value="{{ old('email') }}" required aria-invalid="{{ $newsletterEmailError ? 'true' : 'false' }}" @if($newsletterEmailError) aria-describedby="newsletterEmailError" @endif>
+                            <input class="form-control border-0 flex-grow-1 py-3 px-3 bg-white text-brand-dark rounded-lg extra-small {{ $newsletterEmailError ? 'is-invalid' : '' }}" type="email" name="email" id="newsletter_email" placeholder="Your Email Address" value="{{ \App\Support\PublicTrackingContext::old('email') }}" required aria-invalid="{{ $newsletterEmailError ? 'true' : 'false' }}" @if($newsletterEmailError) aria-describedby="newsletterEmailError" @endif>
                             <button type="submit" class="btn btn-primary py-3 px-4 rounded-lg font-black uppercase tracking-widest shadow-lg flex-shrink-0" style="font-size: 9px;">Join</button>
                         </div>
                         @if($newsletterEmailError)

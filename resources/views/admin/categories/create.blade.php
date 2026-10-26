@@ -29,7 +29,7 @@
                             <h3 class="text-xs font-black uppercase tracking-widest text-neutral-400">Department Identity</h3>
                             
                             <div class="space-y-2">
-                                <label class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Category Name</label>
+                                <label for="category_name" class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Category Name</label>
                                 <input type="text" name="name" id="category_name" value="{{ old('name') }}" required
                                        class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-orange-500 focus:ring-0 transition-all font-bold placeholder:font-normal"
                                        placeholder="e.g., Computer Classes">
@@ -37,7 +37,7 @@
                             </div>
 
                             <div class="space-y-2">
-                                <label class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">URL Slug</label>
+                                <label for="category_slug" class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">URL Slug</label>
                                 <input type="text" name="slug" id="category_slug" value="{{ old('slug') }}" required
                                        class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-orange-500 focus:ring-0 transition-all font-mono text-[11px]"
                                        placeholder="computer-classes">
@@ -51,16 +51,16 @@
                             <h3 class="text-xs font-black uppercase tracking-widest text-neutral-400">Display & Control</h3>
                             <div class="grid grid-cols-2 gap-4">
                                 <div class="space-y-2">
-                                    <label class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Status</label>
-                                    <select name="status" @disabled(! auth()->user()->hasRole('Admin')) class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-orange-500 focus:ring-0 transition-all font-bold">
+                                    <label for="cms_status" class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Status</label>
+                                    <select id="cms_status" name="status" @disabled(! auth()->user()->hasRole('Admin')) class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-orange-500 focus:ring-0 transition-all font-bold">
                                         <option value="active" {{ old('status') === 'active' ? 'selected' : '' }}>Active</option>
                                         <option value="inactive" {{ old('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
                                     </select>
                                     @error('status') <p class="text-rose-500 text-[10px] font-bold mt-1 uppercase">{{ $message }}</p> @enderror
                                 </div>
                                 <div class="space-y-2">
-                                    <label class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Order Priority</label>
-                                    <input type="number" name="order_priority" value="{{ old('order_priority', 0) }}"
+                                    <label for="cms_order_priority" class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Order Priority</label>
+                                    <input id="cms_order_priority" type="number" name="order_priority" value="{{ old('order_priority', 0) }}"
                                            class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-orange-500 focus:ring-0 transition-all font-bold"
                                            placeholder="0">
                                     @error('order_priority') <p class="text-rose-500 text-[10px] font-bold mt-1 uppercase">{{ $message }}</p> @enderror
@@ -78,11 +78,13 @@
                                 <div class="flex-1 space-y-3">
                                     <div class="space-y-1">
                                         <span class="text-[9px] font-black uppercase text-neutral-400">Option A: Upload</span>
-                                        <input type="file" name="image" class="block w-full text-[10px] text-neutral-500">
+                                        <label for="cms_image" class="sr-only">Image</label>
+                                        <input id="cms_image" type="file" name="image" class="block w-full text-[10px] text-neutral-500">
                                     </div>
                                     <div class="space-y-1">
                                         <span class="text-[9px] font-black uppercase text-neutral-400">Option B: Media Vault</span>
                                         <div class="flex gap-2">
+                                            <label for="cat_image_path" class="sr-only">Image path</label>
                                             <input type="text" name="image_path" id="cat_image_path" value="{{ old('image_path') }}" class="flex-1 px-3 py-2 rounded-lg border-neutral-100 bg-white text-[10px] font-mono" placeholder="site/img/cat-1.jpg">
                                             <button type="button" onclick="openMediaVault('image_path', 'cat_preview')" class="px-3 py-2 bg-neutral-900 text-white text-[9px] font-black uppercase rounded-lg hover:bg-orange-600 transition-all">Pick</button>
                                         </div>
@@ -99,8 +101,8 @@
                             <h3 class="text-xs font-black uppercase tracking-widest text-neutral-400">Context & Purpose</h3>
                             
                             <div class="space-y-2">
-                                <label class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Description</label>
-                                <textarea name="description" rows="5"
+                                <label for="cms_description" class="text-[11px] font-black uppercase text-neutral-500 tracking-wider">Description</label>
+                                <textarea id="cms_description" name="description" rows="5"
                                           class="w-full px-5 py-4 rounded-xl border-neutral-100 bg-white text-sm focus:border-orange-500 focus:ring-0 transition-all resize-none font-medium"
                                           placeholder="Define what this department covers...">{{ old('description') }}</textarea>
                                 @error('description') <p class="text-rose-500 text-[10px] font-bold mt-1 uppercase">{{ $message }}</p> @enderror

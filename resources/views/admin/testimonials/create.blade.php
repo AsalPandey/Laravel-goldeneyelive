@@ -26,13 +26,13 @@
             @endrole
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Student Name</label>
-                        <input type="text" name="student_name" value="{{ old('student_name') }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_student_name" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Student Name</label>
+                        <input id="cms_student_name" type="text" name="student_name" value="{{ old('student_name') }}" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                         @error('student_name') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Related Course</label>
-                        <select name="course_id" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_course_id" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Related Course</label>
+                        <select id="cms_course_id" name="course_id" class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                             <option value="">General academy testimonial</option>
                             @foreach($courses as $course)
                                 <option value="{{ $course->id }}" {{ (string) old('course_id') === (string) $course->id ? 'selected' : '' }}>
@@ -46,15 +46,15 @@
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Testimonial Content</label>
-                    <textarea name="content" rows="4" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white p-3">{{ old('content') }}</textarea>
+                    <label for="cms_content" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Testimonial Content</label>
+                    <textarea id="cms_content" name="content" rows="4" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white p-3">{{ old('content') }}</textarea>
                     @error('content') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Rating (1-5)</label>
-                        <select name="rating" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_rating" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Rating (1-5)</label>
+                        <select id="cms_rating" name="rating" required class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                             <option value="5" {{ old('rating') == 5 ? 'selected' : '' }}>★★★★★ (5)</option>
                             <option value="4" {{ old('rating') == 4 ? 'selected' : '' }}>★★★★☆ (4)</option>
                             <option value="3" {{ old('rating') == 3 ? 'selected' : '' }}>★★★☆☆ (3)</option>
@@ -63,11 +63,13 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Student Photo</label>
+                        <span class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Student Photo</span>
                         <div class="mt-1 flex flex-col gap-2">
-                            <input type="file" name="photo" class="block w-full text-sm text-neutral-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100">
+                            <label for="cms_photo" class="sr-only">Photo</label>
+                            <input id="cms_photo" type="file" name="photo" class="block w-full text-sm text-neutral-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100">
                             <div class="flex items-center gap-2">
-                                <input type="text" name="photo_path" value="{{ old('photo_path') }}" placeholder="OR Library Path: site/img/..." class="flex-1 rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-8 px-3 text-xs">
+                                <label for="cms_photo_path" class="sr-only">Photo path</label>
+                                <input id="cms_photo_path" type="text" name="photo_path" value="{{ old('photo_path') }}" placeholder="OR Library Path: site/img/..." class="flex-1 rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-8 px-3 text-xs">
                                 <button type="button" onclick="openMediaVault('photo_path')" class="text-[10px] font-black text-white bg-neutral-900 px-3 py-1 rounded-md uppercase hover:bg-orange-600 transition-all">
                                     Pick
                                 </button>
@@ -79,8 +81,8 @@
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Status</label>
-                        <select name="status" @disabled(! auth()->user()->hasRole('Admin')) class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
+                        <label for="cms_status" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300">Status</label>
+                        <select id="cms_status" name="status" @disabled(! auth()->user()->hasRole('Admin')) class="mt-1 block w-full rounded-md border-neutral-300 shadow-sm focus:border-orange-500 focus:ring-orange-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-white h-10 px-3">
                             <option value="active" {{ old('status') == 'active' ? 'selected' : '' }}>Active</option>
                             <option value="inactive" {{ old('status') == 'inactive' ? 'selected' : '' }}>Inactive</option>
                         </select>

@@ -150,15 +150,15 @@
         
         @role('Admin|Staff')
         {{-- Global Media Vault Picker Modal --}}
-        <div id="mediaVaultModal" class="hidden fixed inset-0 z-[9999] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <dialog id="mediaVaultModal" aria-modal="true" aria-labelledby="mediaVaultTitle" aria-describedby="mediaVaultDescription" class="hidden fixed inset-0 z-[9999] m-0 h-dvh max-h-none w-full max-w-none border-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 backdrop:bg-transparent">
             <div class="bg-white dark:bg-zinc-900 rounded-3xl w-full max-w-5xl h-[80vh] flex flex-col shadow-2xl overflow-hidden border border-zinc-200 dark:border-zinc-700">
                 <div class="px-8 py-6 border-b border-zinc-100 dark:border-zinc-800 flex justify-between items-center bg-zinc-50/50 dark:bg-zinc-900/50">
                     <div>
-                        <h3 class="text-xl font-black uppercase tracking-tight text-neutral-900 dark:text-white">Media Vault <span class="text-brand-gold">Library</span></h3>
-                        <p class="text-xs text-neutral-500 dark:text-neutral-400 font-medium">Select an existing branding asset to assign to your content.</p>
+                        <h3 id="mediaVaultTitle" class="text-xl font-black uppercase tracking-tight text-neutral-900 dark:text-white">Media Vault <span class="text-brand-gold">Library</span></h3>
+                        <p id="mediaVaultDescription" class="text-xs text-neutral-500 dark:text-neutral-400 font-medium">Select an existing branding asset to assign to your content.</p>
                     </div>
-                    <button type="button" onclick="closeMediaVault()" class="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-neutral-400 hover:text-brand-gold transition-all">
-                        <i class="fa fa-times"></i>
+                    <button type="button" onclick="closeMediaVault()" aria-label="Close media library" autofocus class="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-neutral-400 hover:text-brand-gold transition-all">
+                        <i class="fa fa-times" aria-hidden="true"></i>
                     </button>
                 </div>
                 <div class="flex-1 overflow-y-auto p-8">
@@ -178,7 +178,8 @@
                             <input type="hidden" name="mutation_id" value="{{ old('mutation_id', (string) \Illuminate\Support\Str::uuid()) }}">
                             <input type="hidden" name="mutation_scope" value="media-vault/v1">
                         @endif
-                        <input type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" required class="max-w-56 text-[10px] text-neutral-500">
+                        <label for="mediaVaultUploadImage" class="sr-only">Upload a library image</label>
+                        <input type="file" name="image" id="mediaVaultUploadImage" accept="image/jpeg,image/png,image/gif,image/webp" required class="max-w-56 text-[10px] text-neutral-500">
                         <button type="submit" class="rounded-lg bg-brand-dark px-3 py-2 text-[9px] font-black uppercase text-brand-gold">Upload Image</button>
                     </form>
                     @role('Admin')
@@ -186,7 +187,7 @@
                     @endrole
                 </div>
             </div>
-        </div>
+        </dialog>
 
         <script>
             window.GoldenEyeMediaVault = window.GoldenEyeMediaVault || {
@@ -195,14 +196,22 @@
                 richTextSelectionCallback: null,
             };
 
+            window.openMediaVaultDialog = function () {
+                const modal = document.getElementById('mediaVaultModal');
+                if (!modal.open) {
+                    window.GoldenEyeMediaVault.returnFocus = document.activeElement;
+                    modal.classList.remove('hidden');
+                    modal.showModal();
+                }
+            };
+
             window.openMediaVault = function (targetId, previewId = null) {
                 window.GoldenEyeMediaVault.currentPickerTarget = document.querySelector(`input[name="${targetId}"]`);
                 window.GoldenEyeMediaVault.currentPreviewTarget = previewId ? document.getElementById(previewId) : null;
                 window.GoldenEyeMediaVault.richTextSelectionCallback = null;
                 
-                const modal = document.getElementById('mediaVaultModal');
-                modal.classList.remove('hidden');
                 document.getElementById('mediaVaultUploadForm').classList.remove('hidden');
+                openMediaVaultDialog();
                 
                 fetchVaultAssets();
             };
@@ -212,17 +221,50 @@
                 window.GoldenEyeMediaVault.currentPreviewTarget = null;
                 window.GoldenEyeMediaVault.richTextSelectionCallback = selectionCallback;
 
-                document.getElementById('mediaVaultModal').classList.remove('hidden');
                 @if(config('goldeneye.phase_iv_media_vault'))
                     document.getElementById('mediaVaultUploadForm').classList.add('hidden');
                 @endif
+                openMediaVaultDialog();
                 fetchVaultAssets();
             };
 
-            window.closeMediaVault = function () {
-                document.getElementById('mediaVaultModal').classList.add('hidden');
+            window.closeMediaVault = function (restoreFocus = true) {
+                const modal = document.getElementById('mediaVaultModal');
+                if (modal.open) modal.close();
+                modal.classList.add('hidden');
                 window.GoldenEyeMediaVault.richTextSelectionCallback = null;
+                const returnFocus = window.GoldenEyeMediaVault.returnFocus;
+                window.GoldenEyeMediaVault.returnFocus = null;
+                if (restoreFocus && returnFocus?.isConnected) returnFocus.focus();
             };
+
+            (() => {
+                const modal = document.getElementById('mediaVaultModal');
+                modal.addEventListener('cancel', (event) => {
+                    event.preventDefault();
+                    closeMediaVault();
+                });
+                modal.addEventListener('keydown', (event) => {
+                    if (event.key !== 'Tab') return;
+                    const controls = Array.from(modal.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'))
+                        .filter((control) => !control.disabled && control.tabIndex >= 0 && control.getClientRects().length > 0);
+                    const first = controls[0];
+                    const last = controls[controls.length - 1];
+                    if (event.shiftKey && document.activeElement === first) {
+                        event.preventDefault();
+                        last?.focus();
+                    } else if (!event.shiftKey && document.activeElement === last) {
+                        event.preventDefault();
+                        first?.focus();
+                    }
+                });
+                modal.addEventListener('close', () => {
+                    if (modal.isConnected && modal === document.getElementById('mediaVaultModal') && !modal.open) {
+                        closeMediaVault();
+                    }
+                });
+                document.addEventListener('livewire:navigating', () => closeMediaVault(false), { once: true });
+            })();
 
             window.copyPathToClipboard = function (path, btn) {
                 navigator.clipboard.writeText(path).then(() => {
@@ -262,7 +304,7 @@
                         card.innerHTML = `
                             <div class="aspect-square bg-zinc-50 dark:bg-zinc-900 overflow-hidden relative">
                                 <img class="w-full h-full object-cover transition-transform group-hover:scale-110">
-                                <div class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-all flex flex-col items-center justify-center p-3 gap-2">
+                                <div class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all flex flex-col items-center justify-center p-3 gap-2">
                                     <button type="button" data-vault-select class="w-full py-2 bg-emerald-500 text-white text-[9px] font-black uppercase rounded-lg hover:bg-emerald-600 shadow-lg">Select File</button>
                                     <button type="button" data-vault-copy class="w-full py-2 bg-white/10 text-white text-[9px] font-black uppercase rounded-lg hover:bg-white/20 border border-white/20">Copy Path</button>
                                 </div>
@@ -273,8 +315,11 @@
                             </div>
                         `;
                         card.querySelector('img').src = fullPath;
+                        card.querySelector('img').alt = img.name;
                         card.querySelector('[data-vault-name]').textContent = img.name;
                         card.querySelector('[data-vault-size]').textContent = img.size;
+                        card.querySelector('[data-vault-select]').setAttribute('aria-label', `Select ${img.name}`);
+                        card.querySelector('[data-vault-copy]').setAttribute('aria-label', `Copy path for ${img.name}`);
                         card.querySelector('[data-vault-select]').onclick = (event) => { event.stopPropagation(); selectVaultAsset(img.path); };
                         card.querySelector('[data-vault-copy]').onclick = (event) => { event.stopPropagation(); copyPathToClipboard(img.path, event.currentTarget); };
                         grid.appendChild(card);
@@ -300,10 +345,10 @@
                     const baseUrl = "{{ asset('') }}".replace(/\/$/, '');
                     window.GoldenEyeMediaVault.currentPreviewTarget.src = window.GoldenEyeMediaVault.assetUrls?.[path] || baseUrl + '/' + path.replace(/^\//, '');
                 }
+                closeMediaVault();
                 if (richTextSelectionCallback) {
                     richTextSelectionCallback(path);
                 }
-                closeMediaVault();
             };
 
         </script>

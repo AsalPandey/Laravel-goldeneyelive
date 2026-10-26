@@ -17,21 +17,21 @@
                 @endunless
             @endrole
                 <div>
-                    <label class="premium-label">Question / Inquiry Title</label>
-                    <input type="text" name="question" value="{{ old('question') }}" required class="premium-input" placeholder="e.g. What is the duration of the Web Development course?">
+                    <label for="cms_question" class="premium-label">Question / Inquiry Title</label>
+                    <input id="cms_question" type="text" name="question" value="{{ old('question') }}" required class="premium-input" placeholder="e.g. What is the duration of the Web Development course?">
                     @error('question') <p class="mt-1 text-xs text-red-600 font-bold italic">{{ $message }}</p> @enderror
                 </div>
 
                 <div>
-                    <label class="premium-label">Detailed Response (Supports Rich Text)</label>
+                    <label for="answer" class="premium-label">Detailed Response (Supports Rich Text)</label>
                     <textarea name="answer" id="answer" rows="5" required data-cms-rich-text class="premium-input h-auto p-3">{{ old('answer') }}</textarea>
                     @error('answer') <p class="mt-1 text-xs text-red-600 font-bold italic">{{ $message }}</p> @enderror
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <div>
-                        <label class="premium-label">Publication Status</label>
-                        <select name="status" @disabled(! auth()->user()->hasRole('Admin')) required class="premium-input cursor-pointer">
+                        <label for="cms_status" class="premium-label">Publication Status</label>
+                        <select id="cms_status" name="status" @disabled(! auth()->user()->hasRole('Admin')) required class="premium-input cursor-pointer">
                             <option value="inactive" {{ old('status', 'inactive') === 'inactive' ? 'selected' : '' }}>INACTIVE (Not Public)</option>
                             <option value="active" {{ old('status') === 'active' ? 'selected' : '' }}>PUBLIC (Live on Website)</option>
                         </select>
@@ -39,8 +39,8 @@
                         @error('status') <p class="mt-1 text-xs text-red-600 font-bold italic">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="premium-label">Display Order</label>
-                        <input type="number" min="0" name="order_priority" value="{{ old('order_priority', 0) }}" class="premium-input" placeholder="0">
+                        <label for="cms_order_priority" class="premium-label">Display Order</label>
+                        <input id="cms_order_priority" type="number" min="0" name="order_priority" value="{{ old('order_priority', 0) }}" class="premium-input" placeholder="0">
                         <p class="mt-1 text-xs text-neutral-500">Lower numbers appear first in Admin and on the public FAQ page.</p>
                         @error('order_priority') <p class="mt-1 text-xs text-red-600 font-bold italic">{{ $message }}</p> @enderror
                     </div>
@@ -50,7 +50,7 @@
 
                 <div class="p-4 bg-neutral-50 dark:bg-neutral-900 rounded-xl border border-neutral-100 space-y-3">
                     <div class="flex items-center justify-between">
-                        <label class="block text-sm font-bold">Assign to Specific Courses (Optional)</label>
+                        <span class="block text-sm font-bold">Assign to Specific Courses (Optional)</span>
                         <span class="text-[10px] text-neutral-500">Checkbox UI (Searchable controls may be added for larger course sets)</span>
                     </div>
                     @if(isset($courses) && $courses->count() > 0)
