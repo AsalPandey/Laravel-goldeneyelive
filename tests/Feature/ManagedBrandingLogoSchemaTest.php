@@ -161,7 +161,7 @@ class ManagedBrandingLogoSchemaTest extends TestCase
         foreach ($xpath->query('//script[@type="application/ld+json"]') as $script) {
             $schema = json_decode($script->textContent, true, flags: JSON_THROW_ON_ERROR);
             foreach ($schema['@graph'] ?? [] as $node) {
-                if (($node['@type'] ?? null) === 'EducationalOrganization') {
+                if (in_array('EducationalOrganization', (array) ($node['@type'] ?? []), true)) {
                     return [$xpath, $node];
                 }
             }

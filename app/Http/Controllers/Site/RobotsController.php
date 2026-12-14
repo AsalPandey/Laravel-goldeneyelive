@@ -19,6 +19,7 @@ class RobotsController extends Controller
         return implode("\n", [
             'User-agent: *',
             'Allow: /',
+            'Content-Signal: search=yes, ai-train=no',
             'Disallow: /admin',
             'Disallow: /dashboard',
             'Disallow: /login',

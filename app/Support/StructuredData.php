@@ -185,7 +185,7 @@ final class StructuredData
         $hasCoordinates = filled($settings['geo_latitude'] ?? null) && filled($settings['geo_longitude'] ?? null);
 
         return self::withoutEmptyValues([
-            '@type' => 'EducationalOrganization',
+            '@type' => ['Organization', 'EducationalOrganization'],
             '@id' => self::organizationId(),
             'name' => $siteName,
             'foundingDate' => $settings['founding_year'] ?? null,

@@ -234,7 +234,8 @@ class Phase5bDynamicContentArchitectureTest extends TestCase
         $nodes = collect($this->jsonLdNodes($html));
         $article = $nodes->firstWhere('@type', 'BlogPosting');
         $breadcrumbs = $nodes->firstWhere('@type', 'BreadcrumbList');
-        $organization = $nodes->firstWhere('@type', 'EducationalOrganization');
+        $organizations = $nodes->filter(fn (array $node): bool => in_array('EducationalOrganization', (array) ($node['@type'] ?? []), true));
+        $organization = $organizations->sole();
 
         $this->assertSame('Verified Social Title - Golden Eye Academy', $this->metaValue($html, 'og:title', 'property'));
         $this->assertSame('Verified social description.', $this->metaValue($html, 'og:description', 'property'));
@@ -245,7 +246,7 @@ class Phase5bDynamicContentArchitectureTest extends TestCase
         $this->assertSame('Golden Eye Academy', $organization['name']);
         $this->assertSame('061-572599', $organization['telephone']);
         $this->assertSame('Verified CMS Address', $organization['address']['streetAddress']);
-        $this->assertSame(1, $nodes->where('@type', 'EducationalOrganization')->count());
+        $this->assertContains('Organization', $organization['@type']);
         $this->assertStringNotContainsString('unsafe-legacy-schema', $html);
         $this->assertStringNotContainsString('unsafe-blog-schema', $html);
         $this->assertStringNotContainsString('SpeakableSpecification', $html);

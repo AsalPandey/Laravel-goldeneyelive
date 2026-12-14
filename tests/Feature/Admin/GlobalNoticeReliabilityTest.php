@@ -327,8 +327,11 @@ class GlobalNoticeReliabilityTest extends TestCase
             ->assertRedirect(route('login'));
 
         // Staff access must be allowed
-        $staffResponse = $this->actingAs($this->staff)->get(route('admin.notices.preview', $notice));
+        $staffResponse = $this->actingAs($this->staff)->get(route('admin.notices.preview', $notice), ['Accept' => 'text/markdown']);
         $staffResponse->assertOk()
+            ->assertViewIs('site.index')
+            ->assertHeaderMissing('Link')
+            ->assertDontSee('webmcp.js')
             ->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
             ->assertSee('Staff preview:')
             ->assertSee('this content is not necessarily visible on the public website.')

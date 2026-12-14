@@ -118,9 +118,7 @@ class NoticeController extends Controller
             view()->share('activeNoticePopup', (object) $notice->toArray());
         }
 
-        $view = $siteController->index();
-
-        return response($view)
+        return response()->view('site.index', $siteController->homepageViewData())
             ->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
     }
 

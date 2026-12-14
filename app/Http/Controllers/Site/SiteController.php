@@ -12,17 +12,44 @@ use App\Models\ServicePillar;
 use App\Models\SiteSetting;
 use App\Models\Teacher;
 use App\Models\Testimonial;
+use App\Support\CanonicalUrl;
 use App\Support\CmsPublicContent;
 use App\Support\PublicSiteCache;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
+use Symfony\Component\HttpFoundation\AcceptHeader;
 
 class SiteController extends Controller
 {
-    /**
-     * Homepage
-     */
-    public function index()
+    public function index(Request $request): Response
+    {
+        $viewData = $this->homepageViewData();
+        $preferred = AcceptHeader::fromString($request->header('Accept'))
+            ->filter('~^(?:text/(?:html|markdown|\*)|\*/\*)$~i')->first();
+        $markdown = $preferred?->getQuality() > 0 && strtolower($preferred->getValue()) === 'text/markdown';
+
+        $response = $markdown
+            ? response()->view('site.academy-guide', ['courses' => $viewData['courses']], 200, ['Content-Type' => 'text/markdown; charset=UTF-8'])
+            : response()->view('site.index', $viewData);
+
+        $response->setVary('Accept', false);
+
+        return $response->header('Link', implode(', ', [
+            '<'.CanonicalUrl::route('llms').'>; rel="describedby"; type="text/plain"',
+            '<'.CanonicalUrl::baseUrl().'>; rel="alternate"; type="text/markdown"',
+            '<'.CanonicalUrl::route('mcp.card').'>; rel="service-desc"; type="application/json"',
+        ]));
+    }
+
+    public function llms(): Response
+    {
+        return response()->view('site.academy-guide', [], 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
+    }
+
+    /** @return array<string, Collection<int, object>> */
+    public function homepageViewData(): array
     {
         $cachedData = cache()->remember('homepage_data', PublicSiteCache::secondsUntilHomepageTransition(), function (): array {
             return $this->homepageDataForCache();
@@ -61,7 +88,7 @@ class SiteController extends Controller
                 ->filter(static fn (Testimonial $testimonial): bool => $testimonial->hasPresentation());
         }
 
-        return view('site.index', $viewData);
+        return $viewData;
     }
 
     /**

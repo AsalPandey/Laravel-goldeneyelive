@@ -54,9 +54,10 @@ class BrandVoiceContentTest extends TestCase
         ]);
 
         $nodes = $this->jsonLdNodes($this->get(route('home'))->assertOk()->getContent());
-        $organization = collect($nodes)->first(fn (array $node): bool => ($node['@type'] ?? null) === 'EducationalOrganization');
+        $organization = collect($nodes)->first(fn (array $node): bool => in_array('EducationalOrganization', (array) ($node['@type'] ?? []), true));
 
         $this->assertIsArray($organization);
+        $this->assertContains('Organization', $organization['@type']);
         $this->assertSame('Golden Eye Academy', $organization['name'] ?? null);
     }
 

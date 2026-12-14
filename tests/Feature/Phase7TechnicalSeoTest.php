@@ -214,7 +214,7 @@ class Phase7TechnicalSeoTest extends TestCase
             $this->get(route('courses-detail', $course->slug))->assertOk()->getContent(),
         );
         $courseNodes = collect($nodes)->filter(fn (array $node): bool => ($node['@type'] ?? null) === 'Course');
-        $organization = collect($nodes)->first(fn (array $node): bool => ($node['@type'] ?? null) === 'EducationalOrganization');
+        $organization = collect($nodes)->first(fn (array $node): bool => in_array('EducationalOrganization', (array) ($node['@type'] ?? []), true));
 
         $this->assertCount(1, $courseNodes);
         $this->assertSame('Schema Safe Course', $courseNodes->first()['name']);

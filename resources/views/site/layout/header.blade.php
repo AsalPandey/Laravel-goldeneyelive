@@ -34,6 +34,10 @@
     <title>{{ $pageTitle }}</title>
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @unless(request()->is('admin/*'))
+        <script src="{{ asset('site/js/webmcp.js') }}" defer
+                data-guide="{{ route('llms', [], false) }}" data-home="{{ route('home', [], false) }}"></script>
+    @endunless
     @if($robotsDirective !== '')
         <meta name="robots" content="{{ $robotsDirective }}">
     @endif

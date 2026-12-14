@@ -20,6 +20,7 @@ use App\Http\Controllers\Site\AnalyticsEventController;
 use App\Http\Controllers\Site\BlogController as PublicBlogController;
 use App\Http\Controllers\Site\ContactController;
 use App\Http\Controllers\Site\CoursesController;
+use App\Http\Controllers\Site\McpController;
 use App\Http\Controllers\Site\RobotsController;
 use App\Http\Controllers\Site\SiteController;
 use App\Http\Controllers\Site\SitemapController;
@@ -34,6 +35,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 Route::get('/robots.txt', RobotsController::class);
+Route::controller(McpController::class)->withoutMiddleware('web')->middleware('throttle:60,1,mcp')->group(function (): void {
+    Route::get('/.well-known/mcp/server-card.json', 'card')->name('mcp.card');
+    Route::post('/mcp', 'handle')->name('mcp.endpoint');
+});
 Route::get('/cms-media/{hold}/{asset}', ManagedCourseMediaController::class)
     ->whereUuid(['hold', 'asset'])->name('courses.managed-media');
 Route::redirect('/catelogue', '/catalogue', 301)->name('catalogue.legacy');
@@ -46,6 +51,7 @@ Route::post('/analytics/events', [AnalyticsEventController::class, 'store'])
 
 Route::controller(SiteController::class)->group(function () {
     Route::get('/', 'index')->name('home');
+    Route::get('/llms.txt', 'llms')->name('llms');
     Route::get('/about', 'about')->name('about');
     Route::redirect('/about-detail', '/about', 301)->name('about-detail');
     Route::get('/catalogue', 'catalogue')->name('catalogue');
